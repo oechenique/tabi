@@ -1,0 +1,26 @@
+# Landing: crudos inmutables, no se versionan
+data/landing/*
+!data/landing/.gitkeep
+
+# Base DuckDB
+*.duckdb
+*.duckdb.wal
+
+# Rust
+target/
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+logs/
+.user.yml
+
+# Python
+.venv/
+__pycache__/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
