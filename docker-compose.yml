@@ -1,0 +1,54 @@
+# Tabi · servicios mínimos (F0). Sin lógica de negocio todavía.
+# OSRM (F3) y Ollama (opcional, F5) se suman en sus fases.
+
+services:
+  ingest:
+    build:
+      context: .
+      args:
+        BIN: ingest
+    volumes:
+      - ./data:/data
+    env_file:
+      - path: .env
+        required: false
+
+  dbt:
+    build:
+      context: ./dbt
+    volumes:
+      - ./dbt:/dbt
+      - ./data:/data
+    environment:
+      DUCKDB_PATH: /data/tabi.duckdb
+
+  mcp:
+    build:
+      context: .
+      args:
+        BIN: mcp
+    volumes:
+      - ./data:/data
+      - ./dbt/target:/dbt/target:ro
+    environment:
+      DUCKDB_PATH: /data/tabi.duckdb
+
+  agent:
+    build:
+      context: .
+      args:
+        BIN: agent
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      - mcp
+
+  web:
+    image: nginx:alpine
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    ports:
+      - "8080:80"
+    depends_on:
+      - agent

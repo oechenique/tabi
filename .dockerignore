@@ -1,0 +1,6 @@
+target/
+data/
+dbt/target/
+dbt/logs/
+.git/
+.env
