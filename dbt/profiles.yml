@@ -1,0 +1,7 @@
+tabi:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '../data/tabi.duckdb') }}"
+      threads: 4
