@@ -159,12 +159,15 @@ tabi/
 │   └── landing/       # crudos inmutables (gitignored)
 ├── dbt/
 │   ├── models/{bronze,silver,gold}/
-│   ├── seeds/         # costos_referencia.csv, etiqueta.csv
 │   └── tests/
 ├── mcp/               # Rust: servidor MCP sobre DuckDB
 ├── agent/             # Rust: agente (rig) + API Axum
 ├── web/               # mapa + chat
-└── evals/             # preguntas de prueba y resultados
+├── public_samples/    # contenido de ejemplo, versión mínima de lo privado
+│   ├── prompts/       # prompt de sistema genérico
+│   ├── evals/         # evals de muestra
+│   └── seeds/         # seeds de ejemplo para dbt
+└── private/           # versión completa: en .gitignore, no se sube nunca
 ```
 
 ---
