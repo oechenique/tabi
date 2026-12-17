@@ -1,0 +1,4 @@
+id,item,categoria,ciudad,monto_jpy,fuente,fecha_relevamiento,es_ejemplo
+1,Ejemplo de traslado,traslado,,,ejemplo,,true
+2,Ejemplo de entrada,entrada,,,ejemplo,,true
+3,Ejemplo de comida,comida,,,ejemplo,,true

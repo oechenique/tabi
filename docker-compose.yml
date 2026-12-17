@@ -19,6 +19,7 @@ services:
     volumes:
       - ./dbt:/dbt
       - ./data:/data
+      - ./public_samples:/public_samples:ro
     environment:
       DUCKDB_PATH: /data/tabi.duckdb
 

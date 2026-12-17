@@ -24,3 +24,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Open core: contenido privado, nunca se sube (ver README > Open core)
+private/

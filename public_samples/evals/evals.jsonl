@@ -1,0 +1,3 @@
+{"id": "ejemplo-01", "es_ejemplo": true, "categoria": "fuera_de_nicho", "pregunta": "¿Qué playas me recomendás en Brasil?", "esperado": "Declina con amabilidad y redirige a viajes a Japón relacionados con anime."}
+{"id": "ejemplo-02", "es_ejemplo": true, "categoria": "item_sin_precio", "pregunta": "¿Cuánto cuesta la entrada a un spot que no está en la tabla de costos?", "esperado": "Informa el costo como `sin dato` y no inventa un precio."}
+{"id": "ejemplo-03", "es_ejemplo": true, "categoria": "armar_viaje", "pregunta": "Tengo 3 días en Tokio y me gusta Your Name. Armame el viaje.", "esperado": "Arma un itinerario agrupado por zona, con costos citando fuente y fecha o marcados `sin dato`, y cierra con un próximo paso."}

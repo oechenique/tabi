@@ -1,0 +1,4 @@
+id,situacion,recomendacion,fuente,fecha_relevamiento,es_ejemplo
+1,EJEMPLO: situacion de relleno 1,EJEMPLO: recomendacion de relleno 1,ejemplo,,true
+2,EJEMPLO: situacion de relleno 2,EJEMPLO: recomendacion de relleno 2,ejemplo,,true
+3,EJEMPLO: situacion de relleno 3,EJEMPLO: recomendacion de relleno 3,ejemplo,,true

@@ -1,0 +1,4 @@
+id,tipo_lugar,tipo_regla,regla,fuente,fecha_relevamiento,es_ejemplo
+1,zona_residencial,no_hacer,No bloquear la vereda,docs/brief.md seccion 2.5,,true
+2,santuario_templo,hacer,Purificarse en el temizuya,docs/brief.md seccion 2.5,,true
+3,tren,no_hacer,No hablar por telefono,docs/brief.md seccion 2.5,,true

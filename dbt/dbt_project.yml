@@ -4,7 +4,9 @@ config-version: 2
 profile: tabi
 
 model-paths: ["models"]
-seed-paths: ["seeds"]
+# Open core: seeds de ejemplo por defecto. Para la versión completa,
+# TABI_SEEDS_DIR=../private/seeds (relativo a dbt/). Ver .env.example.
+seed-paths: ["{{ env_var('TABI_SEEDS_DIR', '../public_samples/seeds') }}"]
 test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]

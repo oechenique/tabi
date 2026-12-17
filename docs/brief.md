@@ -196,7 +196,8 @@ tabi/
 
 ## 10. Reglas para Claudio
 
-- No commitear ni pushear. Gastón hace el push por CI/CD. Solo dejar archivos en la carpeta local
+- Commit y push solo con autorización explícita de Gastón
+- Nada de `private/` se sube nunca
 - No lanzar subagentes ni hacer cosas que no se pidieron
 - No suponer nada: lo que no esté en un archivo, una API o un log se marca `sin dato` y se consulta
 - Trabajar fase por fase y frenar al terminar cada una
