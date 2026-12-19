@@ -4,6 +4,7 @@
 mod content;
 
 use std::{
+    collections::BTreeMap,
     env,
     error::Error,
     fs,
@@ -53,6 +54,22 @@ const OFFTOPIC_MAX_TOKENS: u64 = 80;
 
 type Resultado<T> = Result<T, Box<dyn Error>>;
 
+/// Reglas que dependen del programa: van con cualquier prompt de sistema.
+const REGLAS: &str = "
+- Escribí el nombre de cada lugar tal como viene en los datos, seguido de su spot_id entre corchetes, por ejemplo: 東福院坂 [abc123]. Un id por corchete. El programa los saca antes de mostrar la respuesta.
+- No escribas autores ni links de atribución: el programa agrega los créditos al final.
+- Todavía no hay datos de costos ni de precios: ante cualquier pregunta de costos, respondé sin dato, sin estimar.
+- Para armar, cambiar o comparar itinerarios usá las herramientas, y contá el diff tal como lo devuelven.";
+
+/// Spots que devolvieron las tools, por spot_id.
+type Spots = BTreeMap<String, Spot>;
+
+struct Spot {
+    nombre: String,
+    autor: String,
+    link: String,
+}
+
 /// Muestra en gris cada tool que llama el agente y corta las que pasan el tope.
 /// Se crea uno por pregunta.
 struct ControlTools {
@@ -93,7 +110,7 @@ async fn main() -> Resultado<()> {
     let ruta = content::resolve(PROMPT)
         .ok_or_else(|| format!("no está {PROMPT} en private/ ni en public_samples/"))?;
     let prompt = format!(
-        "{}\n- Si declinás una consulta fuera de tema, la respuesta completa no puede pasar de {} tokens.\n",
+        "{}{REGLAS}\n- Si declinás una consulta fuera de tema, la respuesta completa no puede pasar de {} tokens.\n",
         fs::read_to_string(&ruta)?.trim_end(),
         limite("OFFTOPIC_MAX_TOKENS", OFFTOPIC_MAX_TOKENS)?
     );
@@ -173,6 +190,7 @@ fn ruta_servidor() -> io::Result<PathBuf> {
 
 async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resultado<()> {
     let mut historial: Vec<Message> = Vec::new();
+    let mut conocidos = Spots::new();
     loop {
         print!("\nvos> ");
         io::stdout().flush()?;
@@ -196,8 +214,12 @@ async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resul
                 .await
             {
                 Ok(respuesta) => {
+                    let del_turno = spots_de(respuesta.messages());
                     historial.extend(respuesta.messages().iter().cloned().map(resumir_mensaje));
-                    println!("\ntabi> {}", respuesta.output());
+                    println!(
+                        "\ntabi> {}",
+                        con_creditos(respuesta.output(), del_turno, &mut conocidos)
+                    );
                     let uso = respuesta.usage();
                     gris(&format!(
                         "tokens: {} de entrada, {} de salida",
@@ -211,6 +233,94 @@ async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resul
     }
 }
 
+/// JSON de un resultado de tool, si lo es.
+fn json_de(dato: &ToolResultContent) -> Option<Value> {
+    match dato {
+        ToolResultContent::Json { value } => Some(value.clone()),
+        ToolResultContent::Text(t) => serde_json::from_str(&t.text).ok(),
+        ToolResultContent::Image(_) => None,
+    }
+}
+
+/// Spots que devolvieron las tools en estos mensajes.
+fn spots_de(mensajes: &[Message]) -> Spots {
+    let mut spots = Spots::new();
+    for mensaje in mensajes {
+        let Message::User { content } = mensaje else {
+            continue;
+        };
+        for parte in content {
+            if let UserContent::ToolResult(resultado) = parte {
+                for valor in resultado.content.iter().filter_map(json_de) {
+                    juntar_spots(&valor, &mut spots);
+                }
+            }
+        }
+    }
+    spots
+}
+
+fn juntar_spots(valor: &Value, spots: &mut Spots) {
+    match valor {
+        Value::Array(lista) => lista.iter().for_each(|v| juntar_spots(v, spots)),
+        Value::Object(campos) => {
+            if let (Some(id), Some(atribucion)) = (
+                campos.get("spot_id").and_then(Value::as_str),
+                campos.get("atribucion"),
+            ) {
+                let texto = |v: &Value| v.as_str().unwrap_or("sin dato").to_string();
+                let nombre = campos.get("nombre").and_then(Value::as_str);
+                let spot = Spot {
+                    nombre: nombre.unwrap_or_default().into(),
+                    autor: texto(&atribucion["autor"]),
+                    link: texto(&atribucion["link"]),
+                };
+                spots.insert(id.into(), spot);
+            }
+            campos.values().for_each(|v| juntar_spots(v, spots));
+        }
+        _ => {}
+    }
+}
+
+/// Saca los ids de la respuesta y le agrega los créditos de los spots que menciona, por
+/// id o por nombre. Si no se reconoce ninguno pero las tools devolvieron spots en este
+/// turno, acredita a todos esos: es preferible acreditar de más.
+fn con_creditos(mut texto: String, del_turno: Spots, conocidos: &mut Spots) -> String {
+    let ids_del_turno: Vec<String> = del_turno.keys().cloned().collect();
+    conocidos.extend(del_turno);
+
+    let mut mencionados: Vec<&Spot> = Vec::new();
+    for (id, spot) in conocidos.iter() {
+        let marca = format!("[{id}]");
+        if texto.contains(&marca) || (!spot.nombre.is_empty() && texto.contains(&spot.nombre)) {
+            mencionados.push(spot);
+        }
+        texto = texto.replace(&format!(" {marca}"), "").replace(&marca, "");
+    }
+    if mencionados.is_empty() {
+        mencionados = ids_del_turno
+            .iter()
+            .filter_map(|id| conocidos.get(id))
+            .collect();
+    }
+
+    let mut creditos: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for spot in mencionados {
+        let links = creditos.entry(&spot.autor).or_default();
+        if !links.contains(&spot.link.as_str()) {
+            links.push(&spot.link);
+        }
+    }
+    if !creditos.is_empty() {
+        texto.push_str("\n\nCréditos de los lugares:");
+        for (autor, links) in creditos {
+            texto.push_str(&format!("\n- {autor}: {}", links.join(" , ")));
+        }
+    }
+    texto
+}
+
 /// Achica los resultados de tools de un mensaje antes de guardarlo en el historial.
 fn resumir_mensaje(mut mensaje: Message) -> Message {
     if let Message::User { content } = &mut mensaje {
@@ -219,12 +329,7 @@ fn resumir_mensaje(mut mensaje: Message) -> Message {
                 continue;
             };
             for dato in &mut resultado.content {
-                let completo = match &*dato {
-                    ToolResultContent::Json { value } => Some(value.clone()),
-                    ToolResultContent::Text(t) => serde_json::from_str(&t.text).ok(),
-                    ToolResultContent::Image(_) => None,
-                };
-                if let Some(completo) = completo {
+                if let Some(completo) = json_de(dato) {
                     *dato = ToolResultContent::text(resumir(completo).to_string());
                 }
             }
