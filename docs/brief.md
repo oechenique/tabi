@@ -95,7 +95,7 @@ Antes de cada tipo de spot muestra qué hacer y qué no:
 | Open-Meteo | Pronóstico del clima por coordenadas | Gratis, sin API key |
 | OpenStreetMap | Estaciones, templos, comercios cercanos | ODbL |
 | OSRM (perfil a pie) | Tiempos y rutas caminando entre spots | Open source, autohosteable |
-| Seeds curados (CSV en `dbt/seeds/`) | Costos de referencia y reglas de etiqueta | Armados a mano, con fuente y fecha por fila |
+| Seeds curados (CSV en `public_samples/seeds/` y `private/seeds/`) | Costos de referencia y reglas de etiqueta | Armados a mano, con fuente y fecha por fila |
 
 **Regla:** si una fuente no tiene un dato, se marca `sin dato`. No se completa con supuestos.
 
@@ -176,7 +176,7 @@ tabi/
 
 - **Contratos de datos**: tests de dbt en Silver (unicidad, no nulos, coordenadas dentro de Japón, rangos válidos)
 - **Linaje navegable**: `dbt docs` publicado como parte del demo
-- **Evals del agente**: un set fijo de ~20 preguntas en `evals/` (armar viaje, cancelar día, sumar obra, pregunta fuera de nicho, ítem sin precio) con resultado esperado. Se corren y se guarda el puntaje
+- **Evals del agente**: un set fijo de ~20 preguntas en `public_samples/evals/` y `private/evals/` (armar viaje, cancelar día, sumar obra, pregunta fuera de nicho, ítem sin precio) con resultado esperado. Se corren y se guarda el puntaje
 - **Observabilidad**: cada llamada a tool se loguea a Landing, pasa por el Medallion y termina en `gold_agente_metricas` (latencia, tools usadas, tokens, costo por conversación). El agente se monitorea con su propio lakehouse
 - **Reproducibilidad**: `docker compose up` y anda
 - **Costo**: documentar cuánto cuesta correrlo (objetivo: centavos por conversación o cero con modelo local)
