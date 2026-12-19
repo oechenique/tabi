@@ -21,6 +21,14 @@ models:
     gold:
       +schema: gold
 
+seeds:
+  tabi:
+    imperdibles:
+      +column_types:
+        spot_id: varchar
+        motivo: varchar
+        prioridad: integer
+
 # Parámetros de estimación de gold_traslados: son supuestos, no datos medidos.
 vars:
   velocidad_a_pie_kmh: 4.5   # velocidad a pie supuesta, en km/h

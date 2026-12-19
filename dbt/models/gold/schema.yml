@@ -54,6 +54,16 @@ models:
         description: Celda H3 de resolución 8 que contiene el lugar. Dos lugares con la misma celda están muy cerca.
       - name: h3_res7
         description: Zona del lugar, celda H3 de resolución 7, padre de h3_res8. Une con gold_clusters_zona.
+      - name: es_imperdible
+        description: Verdadero si el lugar está en nuestra selección de imperdibles. Es un criterio editorial, no un dato de la fuente.
+        data_tests: [not_null]
+      - name: prioridad
+        description: Prioridad del imperdible, de 1 (la más alta) a 3. Nulo si no es imperdible.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+                quote: false
 
   - name: gold_clusters_zona
     description: Zonas con lugares para visitar, una fila por celda H3 de resolución 7. Usar para armar días caminables agrupando lugares de una misma zona. Es agrupación por cercanía, no tiempos de caminata.
