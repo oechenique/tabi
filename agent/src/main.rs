@@ -9,6 +9,7 @@ use std::{
     fs,
     io::{self, Write},
     path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 use rig::{
@@ -16,8 +17,15 @@ use rig::{
         hook::{DispatchAction, DispatchEvent},
         AgentHook, HookContext,
     },
-    completion::Message,
-    providers::openrouter,
+    completion::{
+        message::{ToolResultContent, UserContent},
+        Message,
+    },
+    error::{ErrorKind, ErrorReport},
+    providers::openrouter::{
+        self,
+        extension::{DataCollection, OpenRouterOptions, ProviderPreferences},
+    },
     tool::{
         rmcp::{client_config, McpConnection},
         DynamicTool,
@@ -25,24 +33,43 @@ use rig::{
     Agent, AgentBuilder,
 };
 use rmcp::{transport::TokioChildProcess, ServiceExt};
+use serde_json::Value;
 use tokio::process::Command;
 
 const PROMPT: &str = "prompts/system.md";
 const SALIR: &str = "/salir";
-/// Tope de llamadas al modelo por pregunta, para que no quede en un bucle de tools.
-const MAX_LLAMADAS: usize = 10;
-/// Tope de tokens por respuesta si no está MAX_OUTPUT_TOKENS. Sin tope, OpenRouter
-/// exige saldo para el máximo del modelo.
+/// Elementos de cada lista que se guardan en el historial.
+const ELEMENTOS_HISTORIAL: usize = 3;
+
+// Valores por defecto de los límites que se configuran en .env.
+/// Tokens de salida por llamada. Sin tope, OpenRouter exige saldo para el máximo del modelo.
 const MAX_OUTPUT_TOKENS: u64 = 1500;
+/// Llamadas a tools por pregunta.
+const MAX_TOOL_CALLS: u64 = 8;
+/// Largo de cada mensaje del usuario.
+const MENSAJE_MAX_CARACTERES: u64 = 1000;
+/// Tokens que se le piden al modelo como máximo cuando declina una consulta fuera de tema.
+const OFFTOPIC_MAX_TOKENS: u64 = 80;
 
 type Resultado<T> = Result<T, Box<dyn Error>>;
 
-/// Muestra en gris cada tool que llama el agente.
-struct MostrarTools;
+/// Muestra en gris cada tool que llama el agente y corta las que pasan el tope.
+/// Se crea uno por pregunta.
+struct ControlTools {
+    llamadas: AtomicU64,
+    tope: u64,
+}
 
-impl AgentHook for MostrarTools {
+impl AgentHook for ControlTools {
     async fn on_dispatch(&self, _ctx: &HookContext, evento: DispatchEvent<'_>) -> DispatchAction {
         if let Some(tool) = evento.tool_name() {
+            if self.llamadas.fetch_add(1, Ordering::Relaxed) >= self.tope {
+                gris(&format!("[tool] {tool} no se llamó: tope de {}", self.tope));
+                return DispatchAction::Deny(ErrorReport::new(
+                    ErrorKind::Denied,
+                    "Tope de llamadas a tools alcanzado: respondé con los datos que ya tenés.",
+                ));
+            }
             gris(&format!(
                 "[tool] {tool} {}",
                 evento.tool_args().unwrap_or_default()
@@ -65,17 +92,27 @@ async fn main() -> Resultado<()> {
 
     let ruta = content::resolve(PROMPT)
         .ok_or_else(|| format!("no está {PROMPT} en private/ ni en public_samples/"))?;
+    let prompt = format!(
+        "{}\n- Si declinás una consulta fuera de tema, la respuesta completa no puede pasar de {} tokens.\n",
+        fs::read_to_string(&ruta)?.trim_end(),
+        limite("OFFTOPIC_MAX_TOKENS", OFFTOPIC_MAX_TOKENS)?
+    );
+    let max_tool_calls = limite("MAX_TOOL_CALLS", MAX_TOOL_CALLS)?;
+    let max_caracteres = limite("MENSAJE_MAX_CARACTERES", MENSAJE_MAX_CARACTERES)?;
+    let proveedores = ProviderPreferences::new().data_collection(data_collection()?);
+
     let agente = AgentBuilder::new(openrouter::new(clave).chat(&modelo))
-        .preamble(fs::read_to_string(&ruta)?)
+        .preamble(prompt)
         .dynamic_tools(tools_mcp().await?)
-        .default_max_turns(MAX_LLAMADAS)
+        // Una llamada al modelo por tool, más una si se pasa del tope y otra para responder.
+        .default_max_turns(usize::try_from(max_tool_calls)?.saturating_add(2))
         .max_tokens(limite("MAX_OUTPUT_TOKENS", MAX_OUTPUT_TOKENS)?)
-        .add_hook(MostrarTools)
+        .provider_option(OpenRouterOptions::new().provider(proveedores))
         .build();
 
     println!("Tabi · escribí tu pregunta, o {SALIR} para terminar.");
     gris(&format!("modelo: {modelo} · prompt: {}", ruta.display()));
-    chat(&agente).await
+    chat(&agente, max_tool_calls, max_caracteres).await
 }
 
 /// Lee una variable de entorno. Si falta o está vacía, avisa y devuelve `None`.
@@ -95,6 +132,16 @@ fn limite(nombre: &str, por_defecto: u64) -> Resultado<u64> {
             _ => Err(format!("{nombre} tiene que ser un número entero mayor que 0").into()),
         },
         _ => Ok(por_defecto),
+    }
+}
+
+/// Si OpenRouter puede usar proveedores que guardan los datos. Por defecto, no.
+fn data_collection() -> Resultado<DataCollection> {
+    let valor = env::var("OPENROUTER_DATA_COLLECTION").unwrap_or_default();
+    match valor.trim() {
+        "" | "deny" => Ok(DataCollection::Deny),
+        "allow" => Ok(DataCollection::Allow),
+        _ => Err("OPENROUTER_DATA_COLLECTION tiene que ser deny o allow".into()),
     }
 }
 
@@ -124,7 +171,7 @@ fn ruta_servidor() -> io::Result<PathBuf> {
     Ok(env::current_exe()?.with_file_name(format!("mcp{}", env::consts::EXE_SUFFIX)))
 }
 
-async fn chat(agente: &Agent) -> Resultado<()> {
+async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resultado<()> {
     let mut historial: Vec<Message> = Vec::new();
     loop {
         print!("\nvos> ");
@@ -136,8 +183,20 @@ async fn chat(agente: &Agent) -> Resultado<()> {
         match linea.trim() {
             "" => continue,
             SALIR => return Ok(()),
-            pregunta => match agente.chat(pregunta, &mut historial).await {
+            pregunta if pregunta.chars().count() as u64 > max_caracteres => {
+                eprintln!("\nEl mensaje pasa los {max_caracteres} caracteres: acortalo.");
+            }
+            pregunta => match agente
+                .prompt(pregunta)
+                .history(historial.iter().cloned())
+                .add_hook(ControlTools {
+                    llamadas: AtomicU64::new(0),
+                    tope: max_tool_calls,
+                })
+                .await
+            {
                 Ok(respuesta) => {
+                    historial.extend(respuesta.messages().iter().cloned().map(resumir_mensaje));
                     println!("\ntabi> {}", respuesta.output());
                     let uso = respuesta.usage();
                     gris(&format!(
@@ -149,6 +208,48 @@ async fn chat(agente: &Agent) -> Resultado<()> {
                 Err(e) => eprintln!("\nERROR: {e}"),
             },
         }
+    }
+}
+
+/// Achica los resultados de tools de un mensaje antes de guardarlo en el historial.
+fn resumir_mensaje(mut mensaje: Message) -> Message {
+    if let Message::User { content } = &mut mensaje {
+        for parte in content {
+            let UserContent::ToolResult(resultado) = parte else {
+                continue;
+            };
+            for dato in &mut resultado.content {
+                let completo = match &*dato {
+                    ToolResultContent::Json { value } => Some(value.clone()),
+                    ToolResultContent::Text(t) => serde_json::from_str(&t.text).ok(),
+                    ToolResultContent::Image(_) => None,
+                };
+                if let Some(completo) = completo {
+                    *dato = ToolResultContent::text(resumir(completo).to_string());
+                }
+            }
+        }
+    }
+    mensaje
+}
+
+/// Deja los primeros elementos de cada lista y anota cuántos se omitieron.
+fn resumir(valor: Value) -> Value {
+    match valor {
+        Value::Array(lista) => {
+            let omitidos = lista.len().saturating_sub(ELEMENTOS_HISTORIAL);
+            let mut corta: Vec<Value> = lista
+                .into_iter()
+                .take(ELEMENTOS_HISTORIAL)
+                .map(resumir)
+                .collect();
+            if omitidos > 0 {
+                corta.push(format!("{omitidos} más: volver a llamar la tool").into());
+            }
+            corta.into()
+        }
+        Value::Object(campos) => campos.into_iter().map(|(k, v)| (k, resumir(v))).collect(),
+        otro => otro,
     }
 }
 

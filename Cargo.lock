@@ -15,6 +15,7 @@ dependencies = [
  "dotenvy",
  "rig",
  "rmcp",
+ "serde_json",
  "tokio",
 ]
 
