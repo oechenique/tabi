@@ -69,3 +69,61 @@ models:
         description: Latitud del centro geométrico de la celda. No es un lugar para visitar.
       - name: centroide_longitud
         description: Longitud del centro geométrico de la celda. No es un lugar para visitar.
+
+  - name: gold_traslados
+    description: Traslados a pie estimados entre lugares cercanos, una fila por par de lugares en la misma zona H3 de resolución 7 o en una vecina. Usar para ordenar las visitas de un día. Son estimaciones en línea recta, no rutas por calles, y hay que aclararlo al mostrarlas. Cada par aparece una sola vez y vale en los dos sentidos, así que hay que buscar el lugar en spot_id_a y en spot_id_b. Si un par no está, sus zonas no son vecinas.
+    columns:
+      - name: spot_id_a
+        description: Id de uno de los lugares del par, el menor de los dos. Une con gold_spots. Clave junto con spot_id_b.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('gold_spots')
+                field: spot_id
+      - name: spot_id_b
+        description: Id del otro lugar del par. Une con gold_spots. Clave junto con spot_id_a.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('gold_spots')
+                field: spot_id
+      - name: distancia_m
+        description: Distancia en línea recta entre los dos lugares, en metros. No incluye el desvío por calles.
+        data_tests: [not_null]
+      - name: tiempo_a_pie_min
+        description: Tiempo a pie estimado en minutos. Es la distancia en línea recta por un factor de desvío supuesto, dividida por una velocidad supuesta (vars factor_desvio_calles y velocidad_a_pie_kmh). No es un dato medido.
+        data_tests: [not_null]
+      - name: metodo
+        description: Cómo se calculó el traslado. 'linea_recta_estimada' significa estimado sin ruteo por calles; avisarlo al usuario.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['linea_recta_estimada']
+
+  - name: gold_clima_zona
+    description: Pronóstico del tiempo por zona y día, una fila por zona H3 de resolución 7 y fecha. Usar para elegir qué día visitar una zona o replanificar por lluvia. Solo cubre los días del último pronóstico bajado; si falta una fecha o zona, informar sin dato. La clave es h3_res7 + fecha.
+    columns:
+      - name: h3_res7
+        description: Id de la zona. Une con gold_clusters_zona y gold_spots. Clave junto con fecha.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('gold_clusters_zona')
+                field: h3_res7
+      - name: fecha
+        description: Día pronosticado, en hora de Japón. Clave junto con h3_res7.
+        data_tests: [not_null]
+      - name: temperatura_max_c
+        description: Temperatura máxima pronosticada, en grados Celsius. Nulo significa sin dato.
+      - name: temperatura_min_c
+        description: Temperatura mínima pronosticada, en grados Celsius. Nulo significa sin dato.
+      - name: probabilidad_lluvia_pct
+        description: Probabilidad máxima de precipitación del día, de 0 a 100. Nulo significa sin dato.
+      - name: h3_res5
+        description: Celda H3 de resolución 5 que contiene la zona. El pronóstico es el de su centroide, así que las zonas de una misma celda comparten valores.
+      - name: fecha_carga
+        description: Fecha y hora UTC en que se bajó el pronóstico. Sirve para avisar si está viejo.

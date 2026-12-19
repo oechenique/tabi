@@ -20,3 +20,8 @@ models:
       +schema: silver
     gold:
       +schema: gold
+
+# Parámetros de estimación de gold_traslados: son supuestos, no datos medidos.
+vars:
+  velocidad_a_pie_kmh: 4.5   # velocidad a pie supuesta, en km/h
+  factor_desvio_calles: 1.3  # cuánto más largo se supone el camino por calles que la línea recta

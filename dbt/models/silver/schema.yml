@@ -64,3 +64,21 @@ models:
         data_tests: [not_null]
       - name: fecha_carga
         description: Fecha y hora UTC de la carga usada, la más reciente de la obra.
+
+  - name: silver_clima
+    description: Pronóstico diario, una fila por celda H3 de resolución 5 y fecha. La clave es h3_res5 + fecha.
+    columns:
+      - name: h3_res5
+        description: Celda H3 de resolución 5 para cuyo centroide se pidió el pronóstico.
+        data_tests: [not_null]
+      - name: fecha
+        description: Día pronosticado, en hora de Japón.
+        data_tests: [not_null]
+      - name: temperatura_max_c
+        description: Temperatura máxima del día en grados Celsius. Nulo si no hay dato.
+      - name: temperatura_min_c
+        description: Temperatura mínima del día en grados Celsius. Nulo si no hay dato.
+      - name: probabilidad_lluvia_pct
+        description: Probabilidad máxima de precipitación del día, de 0 a 100. Nulo si no hay dato.
+      - name: fecha_carga
+        description: Fecha y hora UTC de la carga usada, la más reciente de la celda.
