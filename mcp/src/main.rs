@@ -1,6 +1,8 @@
 //! Tabi · servidor MCP sobre DuckDB (F4). Expone los modelos Gold por stdio.
 //! Se corre desde la raíz del repo: `cargo run -p mcp`.
 
+mod itinerario;
+
 use std::{error::Error, fs};
 
 use duckdb::{types::Value as Dato, AccessMode, Config, Connection, ToSql};
@@ -87,7 +89,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Resume los lugares reales de una obra: cantidad total y 10 lugares de las zonas con más lugares. Para coordenadas, escena e imagen, pasar h3_res7 (una zona) o detalle=true (todos, respuesta larga). Al mostrar un lugar hay que citar origen y link_atribucion.",
+        description = "Resume los lugares reales de una obra: cantidad total y 10 lugares de las zonas con más lugares. Para coordenadas, escena e imagen, pasar h3_res7 (una zona) o detalle=true (todos, respuesta larga). Cada lugar trae su atribucion (autor y link), que hay que citar al mostrarlo.",
         annotations(read_only_hint = true)
     )]
     async fn spots_por_obra(&self, Parameters(p): Parameters<SpotsDeObra>) -> CallToolResult {
@@ -117,6 +119,34 @@ impl Tabi {
     async fn clima_zona(&self, Parameters(p): Parameters<Zona>) -> CallToolResult {
         responder(clima_zona(&p.h3_res7))
     }
+
+    #[tool(
+        description = "Arma y guarda un itinerario nuevo (versión 1) por día, con paradas ordenadas y minutos a pie estimados. Necesita las obras, la cantidad de días y el ritmo."
+    )]
+    async fn armar_itinerario(
+        &self,
+        Parameters(p): Parameters<itinerario::Armar>,
+    ) -> CallToolResult {
+        responder(itinerario::armar(&p))
+    }
+
+    #[tool(
+        description = "Cambia un itinerario guardado: cancela un día, quita un spot o suma una obra (en un día nuevo al final). Guarda una versión nueva y devuelve el diff contra la anterior."
+    )]
+    async fn replanificar(
+        &self,
+        Parameters(p): Parameters<itinerario::Replanificar>,
+    ) -> CallToolResult {
+        responder(itinerario::replanificar(&p))
+    }
+
+    #[tool(
+        description = "Muestra una versión guardada de un itinerario: días, paradas, minutos a pie estimados y clima de cada día si hay pronóstico.",
+        annotations(read_only_hint = true)
+    )]
+    async fn ver_itinerario(&self, Parameters(p): Parameters<itinerario::Ver>) -> CallToolResult {
+        responder(itinerario::ver(&p))
+    }
 }
 
 #[tool_handler(router = Self::tool_router())]
@@ -125,7 +155,7 @@ impl ServerHandler for Tabi {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("tabi-mcp", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "Lugares reales de anime en Japón. Citar siempre fuente y link_atribucion. \
+                "Lugares reales de anime en Japón. Citar siempre fuente y atribucion. \
                  Lo que no está en las respuestas se informa como sin dato.",
             )
     }
@@ -319,7 +349,15 @@ fn dia_extremo(pronostico: &[Value], campo: &str, signo: f64) -> Value {
 fn consultar(sql: &str, parametros: &[&dyn ToSql]) -> Resultado<Vec<Value>> {
     let ruta = std::env::var("DUCKDB_PATH").unwrap_or_else(|_| DUCKDB_PATH.into());
     let solo_lectura = Config::default().access_mode(AccessMode::ReadOnly)?;
-    let base = Connection::open_with_flags(ruta, solo_lectura)?;
+    filas(
+        &Connection::open_with_flags(ruta, solo_lectura)?,
+        sql,
+        parametros,
+    )
+}
+
+/// Cada fila como objeto JSON. El autor y el link de un spot van juntos en `atribucion`.
+fn filas(base: &Connection, sql: &str, parametros: &[&dyn ToSql]) -> Resultado<Vec<Value>> {
     let mut consulta = base.prepare(sql)?;
     let mut filas = consulta.query(parametros)?;
     let columnas = filas
@@ -332,6 +370,11 @@ fn consultar(sql: &str, parametros: &[&dyn ToSql]) -> Resultado<Vec<Value>> {
         let mut objeto = Map::new();
         for (i, columna) in columnas.iter().enumerate() {
             objeto.insert(columna.clone(), a_json(fila.get(i)?)?);
+        }
+        if let (Some(autor), Some(link)) =
+            (objeto.remove("origen"), objeto.remove("link_atribucion"))
+        {
+            objeto.insert("atribucion".into(), json!({"autor": autor, "link": link}));
         }
         salida.push(Value::Object(objeto));
     }

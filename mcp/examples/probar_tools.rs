@@ -1,4 +1,5 @@
 //! Levanta el servidor MCP por stdio y llama cada tool una vez con Your Name.
+//! Los itinerarios de prueba van a una base temporal, que se borra al final.
 //! Se corre desde la raíz del repo: `cargo build -p mcp && cargo run -p mcp --example probar_tools`.
 
 use std::error::Error;
@@ -35,6 +36,25 @@ fn cantidad(valor: &Value) -> usize {
     valor.as_array().map_or(0, Vec::len)
 }
 
+fn mostrar_dias(version: &Value) {
+    println!(
+        "  versión {}: {} min a pie",
+        version["version"], version["minutos_a_pie"]
+    );
+    for dia in version["dias"].as_array().into_iter().flatten() {
+        println!(
+            "  día {} ({}), {} min, clima: {}",
+            dia["dia"], dia["fecha"], dia["minutos_a_pie"], dia["clima"]
+        );
+        for p in dia["paradas"].as_array().into_iter().flatten() {
+            println!(
+                "    +{} min {} {}",
+                p["minutos_desde_anterior"], p["nombre"], p["atribucion"]["autor"]
+            );
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     // El ejemplo queda en target/<perfil>/examples; el servidor, una carpeta más arriba.
@@ -43,7 +63,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .and_then(|p| p.parent())
         .ok_or("no se encontró la carpeta target")?
         .join(format!("mcp{}", std::env::consts::EXE_SUFFIX));
-    let cliente = ().serve(TokioChildProcess::new(Command::new(servidor))?).await?;
+    let base = std::env::temp_dir().join(format!("tabi_prueba_{}.duckdb", std::process::id()));
+    let mut comando = Command::new(servidor);
+    comando.env("TABI_APP_DUCKDB_PATH", &base);
+    let cliente = ().serve(TokioChildProcess::new(comando)?).await?;
 
     let datos = llamar(&cliente, "describir_datos", json!({})).await?;
     for m in datos["modelos"].as_array().into_iter().flatten() {
@@ -80,6 +103,36 @@ async fn main() -> Result<(), Box<dyn Error>> {
         clima["pronostico"][0]
     );
 
+    let pedido = json!({
+        "anilist_ids": [obra["anilist_id"]], "dias": 2, "ritmo": "normal",
+        "fecha_inicio": clima["pronostico"][0]["fecha"],
+    });
+    let v1 = llamar(&cliente, "armar_itinerario", pedido).await?;
+    mostrar_dias(&v1);
+
+    let id = &v1["itinerario_id"];
+    let spot = &v1["dias"][0]["paradas"][1]["spot_id"];
+    for evento in [
+        json!({"itinerario_id": id, "evento": "cancelar_dia", "dia": 2}),
+        json!({"itinerario_id": id, "evento": "sumar_obra", "anilist_id": 98444}),
+        json!({"itinerario_id": id, "evento": "quitar_spot", "spot_id": spot}),
+    ] {
+        let cambio = llamar(&cliente, "replanificar", evento).await?;
+        let diff = &cambio["diff"];
+        println!(
+            "  v{} {}: entran {}, salen {}, minutos {} -> {} ({})",
+            cambio["version"],
+            cambio["cambio"]["evento"],
+            diff["cantidad_entran"],
+            diff["cantidad_salen"],
+            diff["minutos_a_pie_antes"],
+            diff["minutos_a_pie_ahora"],
+            diff["diferencia_minutos_a_pie"]
+        );
+    }
+    mostrar_dias(&llamar(&cliente, "ver_itinerario", json!({"itinerario_id": id})).await?);
+
     cliente.cancel().await?;
+    std::fs::remove_file(base)?;
     Ok(())
 }
