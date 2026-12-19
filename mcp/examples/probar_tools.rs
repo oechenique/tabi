@@ -43,13 +43,17 @@ fn mostrar_dias(version: &Value) {
     );
     for dia in version["dias"].as_array().into_iter().flatten() {
         println!(
+            "  día {}: km desde el anterior {}, excursión {}",
+            dia["dia"], dia["km_desde_dia_anterior"], dia["excursion"]
+        );
+        println!(
             "  día {} ({}), {} min, clima: {}",
             dia["dia"], dia["fecha"], dia["minutos_a_pie"], dia["clima"]
         );
         for p in dia["paradas"].as_array().into_iter().flatten() {
             println!(
-                "    +{} min {} {}",
-                p["minutos_desde_anterior"], p["nombre"], p["atribucion"]["autor"]
+                "    +{} min {} {} imperdible: {}",
+                p["minutos_desde_anterior"], p["nombre"], p["atribucion"]["autor"], p["imperdible"]
             );
         }
     }
@@ -120,14 +124,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let cambio = llamar(&cliente, "replanificar", evento).await?;
         let diff = &cambio["diff"];
         println!(
-            "  v{} {}: entran {}, salen {}, minutos {} -> {} ({})",
+            "  v{} {}: entran {}, salen {}, minutos {} -> {} ({}), km entre días {} -> {} ({})",
             cambio["version"],
             cambio["cambio"]["evento"],
             diff["cantidad_entran"],
             diff["cantidad_salen"],
             diff["minutos_a_pie_antes"],
             diff["minutos_a_pie_ahora"],
-            diff["diferencia_minutos_a_pie"]
+            diff["diferencia_minutos_a_pie"],
+            diff["km_entre_dias_antes"],
+            diff["km_entre_dias_ahora"],
+            diff["diferencia_km_entre_dias"]
         );
     }
     mostrar_dias(&llamar(&cliente, "ver_itinerario", json!({"itinerario_id": id})).await?);

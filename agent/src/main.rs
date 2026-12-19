@@ -59,7 +59,8 @@ const REGLAS: &str = "
 - Escribí el nombre de cada lugar tal como viene en los datos, seguido de su spot_id entre corchetes, por ejemplo: 東福院坂 [abc123]. Un id por corchete. El programa los saca antes de mostrar la respuesta.
 - No escribas autores ni links de atribución: el programa agrega los créditos al final.
 - Todavía no hay datos de costos ni de precios: ante cualquier pregunta de costos, respondé sin dato, sin estimar.
-- Para armar, cambiar o comparar itinerarios usá las herramientas, y contá el diff tal como lo devuelven.";
+- Para armar, cambiar o comparar itinerarios usá las herramientas, y contá el diff tal como lo devuelven.
+- Si un día viene marcado como excursion, avisalo siempre: está lejos del día anterior, a tantos km en línea recta, y el tiempo de tren es sin dato.";
 
 /// Spots que devolvieron las tools, por spot_id.
 type Spots = BTreeMap<String, Spot>;

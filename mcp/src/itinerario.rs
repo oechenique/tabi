@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::{consultar, filas, obtener_obra, Obra, Resultado};
 
 const APP_DUCKDB_PATH: &str = "data/tabi_app.duckdb";
-const ACLARACION: &str = "Minutos a pie estimados en línea recta, con velocidad y desvío supuestos. No incluyen los viajes entre días. Las paradas por día son un criterio del ritmo, no un dato.";
+const ACLARACION: &str = "Minutos a pie estimados en línea recta, con velocidad y desvío supuestos. No incluyen los viajes entre días. Los km entre días son en línea recta entre los centros de sus paradas. Paradas y minutos por día son un criterio del ritmo, no un dato.";
 
 /// DuckDB admite un solo escritor: las tools usan la base de a una por vez.
 static TURNO: Mutex<()> = Mutex::new(());
@@ -45,7 +45,11 @@ create table if not exists itinerarios_paradas (
     link varchar,
     minutos_desde_anterior double,
     primary key (itinerario_id, version, dia, orden)
-);";
+);
+alter table itinerarios_versiones add column if not exists minutos_max double;
+alter table itinerarios_paradas add column if not exists latitud double;
+alter table itinerarios_paradas add column if not exists longitud double;
+alter table itinerarios_paradas add column if not exists prioridad bigint;";
 
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -56,24 +60,51 @@ pub enum Ritmo {
     Intenso,
 }
 
+/// Topes de un día según el ritmo. Son un criterio configurable, no un dato.
+/// Ver docs/adr/0009-criterio-itinerario.md.
+#[derive(Clone, Copy)]
+struct Criterio {
+    paradas: usize,
+    minutos: f64,
+}
+
 impl Ritmo {
-    /// Nombre y paradas por día. La cantidad es un criterio configurable, no un dato.
-    fn criterio(self) -> Resultado<(&'static str, usize)> {
-        let (nombre, variable, por_defecto) = match self {
-            Self::Tranqui => ("tranqui", "PARADAS_TRANQUI", 4),
-            Self::Normal => ("normal", "PARADAS_NORMAL", 6),
-            Self::Intenso => ("intenso", "PARADAS_INTENSO", 9),
+    fn criterio(self) -> Resultado<(&'static str, Criterio)> {
+        let (nombre, paradas, minutos) = match self {
+            Self::Tranqui => (
+                "tranqui",
+                positivo("PARADAS_TRANQUI", 4)?,
+                positivo("MINUTOS_TRANQUI", 60)?,
+            ),
+            Self::Normal => (
+                "normal",
+                positivo("PARADAS_NORMAL", 6)?,
+                positivo("MINUTOS_NORMAL", 120)?,
+            ),
+            Self::Intenso => (
+                "intenso",
+                positivo("PARADAS_INTENSO", 9)?,
+                positivo("MINUTOS_INTENSO", 180)?,
+            ),
         };
-        let paradas = match env::var(variable) {
-            Ok(v) if !v.trim().is_empty() => v
-                .trim()
-                .parse()
-                .ok()
-                .filter(|n| *n > 0)
-                .ok_or(format!("{variable} tiene que ser un entero mayor que 0"))?,
-            _ => por_defecto,
-        };
-        Ok((nombre, paradas))
+        Ok((
+            nombre,
+            Criterio {
+                paradas: paradas as usize,
+                minutos: f64::from(minutos),
+            },
+        ))
+    }
+}
+
+/// Lee un entero mayor que 0 del entorno. Si falta o está vacío, usa el valor por defecto.
+fn positivo(variable: &str, por_defecto: u32) -> Resultado<u32> {
+    match env::var(variable) {
+        Ok(v) if !v.trim().is_empty() => match v.trim().parse() {
+            Ok(n) if n > 0 => Ok(n),
+            _ => Err(format!("{variable} tiene que ser un entero mayor que 0").into()),
+        },
+        _ => Ok(por_defecto),
     }
 }
 
@@ -83,7 +114,7 @@ pub struct Armar {
     anilist_ids: Vec<i64>,
     /// Cantidad de días.
     dias: i64,
-    /// Ritmo del viaje: define cuántas paradas por día.
+    /// Ritmo del viaje: define cuántas paradas y minutos a pie por día.
     ritmo: Ritmo,
     /// Fecha del primer día, AAAA-MM-DD. Pasarla solo si el usuario la dijo; sin fecha no hay clima.
     #[serde(default)]
@@ -138,15 +169,24 @@ struct Lugar {
     bangumi_id: i64,
     autor: Option<String>,
     link: Option<String>,
+    /// Nulas en itinerarios guardados antes de que se registraran.
+    latitud: Option<f64>,
+    longitud: Option<f64>,
+    /// De 1 (la más alta) a 3 si es imperdible.
+    prioridad: Option<i64>,
 }
 
 impl Lugar {
     fn a_json(&self) -> Value {
-        json!({
+        let mut lugar = json!({
             "spot_id": self.spot_id,
             "nombre": self.nombre,
             "atribucion": {"autor": self.autor, "link": self.link},
-        })
+        });
+        if self.prioridad.is_some() {
+            lugar["imperdible"] = true.into();
+        }
+        lugar
     }
 }
 
@@ -168,7 +208,7 @@ struct Version {
     itinerario_id: i64,
     version: i64,
     ritmo: String,
-    paradas_por_dia: usize,
+    criterio: Criterio,
     /// Ids de Bangumi.
     obras: Vec<i64>,
     dias: Vec<Dia>,
@@ -209,7 +249,7 @@ pub fn armar(p: &Armar) -> Resultado<Value> {
     if p.dias < 1 {
         return Err("dias tiene que ser 1 o más".into());
     }
-    let (ritmo, paradas_por_dia) = p.ritmo.criterio()?;
+    let (ritmo, criterio) = p.ritmo.criterio()?;
     let mut obras = Vec::new();
     for id in &p.anilist_ids {
         let bangumi_id = bangumi_id(*id)?;
@@ -218,7 +258,7 @@ pub fn armar(p: &Armar) -> Resultado<Value> {
         }
     }
     let fecha = p.fecha_inicio.as_deref().filter(|f| !f.trim().is_empty());
-    let dias = planificar(&obras, p.dias, paradas_por_dia, 1, fecha, &HashSet::new())?;
+    let dias = planificar(&obras, p.dias, criterio, 1, fecha, &HashSet::new())?;
 
     let _turno = TURNO.lock().unwrap_or_else(PoisonError::into_inner);
     let mut base = abrir()?;
@@ -233,7 +273,7 @@ pub fn armar(p: &Armar) -> Resultado<Value> {
         itinerario_id,
         version: 1,
         ritmo: ritmo.into(),
-        paradas_por_dia,
+        criterio,
         obras,
         dias,
     };
@@ -272,13 +312,8 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
                 .iter_mut()
                 .find(|d| d.paradas.iter().any(|x| x.lugar.spot_id == spot_id))
                 .ok_or("ese spot no está en el itinerario")?;
-            let quedan: Vec<Lugar> = dia
-                .paradas
-                .iter()
-                .map(|x| x.lugar.clone())
-                .filter(|l| l.spot_id != spot_id)
-                .collect();
-            dia.paradas = reordenar(&quedan, &Traslados::leer()?);
+            dia.paradas.retain(|x| x.lugar.spot_id != spot_id);
+            recalcular_tramos(&mut dia.paradas, &Traslados::leer()?);
             dias.retain(|d| !d.paradas.is_empty());
             json!({"evento": "quitar_spot", "spot_id": spot_id})
         }
@@ -301,7 +336,7 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
             let nuevos = planificar(
                 &[nueva],
                 1,
-                anterior.paradas_por_dia,
+                anterior.criterio,
                 ultimo.numero + 1,
                 fecha.as_deref(),
                 &usados,
@@ -319,23 +354,19 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
         itinerario_id: anterior.itinerario_id,
         version: anterior.version + 1,
         ritmo: anterior.ritmo.clone(),
-        paradas_por_dia: anterior.paradas_por_dia,
+        criterio: anterior.criterio,
         obras,
         dias,
     };
     guardar(&mut base, &nueva, &evento)?;
-    let dias: Vec<Value> = nueva
-        .dias
-        .iter()
-        .map(|d| {
-            json!({
-                "dia": d.numero,
-                "fecha": d.fecha,
-                "paradas": d.paradas.len(),
-                "minutos_a_pie": redondear(d.minutos()),
-            })
-        })
-        .collect();
+    let dias = nueva.dias_json(|d| {
+        Ok(json!({
+            "dia": d.numero,
+            "fecha": d.fecha,
+            "paradas": d.paradas.len(),
+            "minutos_a_pie": redondear(d.minutos()),
+        }))
+    })?;
     Ok(json!({
         "fuente": "anitabi",
         "aclaracion": ACLARACION,
@@ -353,12 +384,11 @@ pub fn ver(p: &Ver) -> Resultado<Value> {
     leer(&abrir()?, p.itinerario_id, p.version)?.a_json()
 }
 
-/// Arma los días. Cada uno parte de la zona con más lugares de una obra (las obras se
-/// turnan), suma las zonas vecinas y recorre por vecino más cercano.
+/// Arma los días con el criterio de docs/adr/0009-criterio-itinerario.md.
 fn planificar(
     obras: &[i64],
     cantidad: i64,
-    tope: usize,
+    criterio: Criterio,
     primer_dia: i64,
     fecha: Option<&str>,
     excluidos: &HashSet<String>,
@@ -368,7 +398,7 @@ fn planificar(
     for obra in obras {
         for fila in consultar(
             "select s.spot_id, s.nombre, s.h3_res7, s.bangumi_id, s.origen as autor,
-                    s.link_atribucion as link
+                    s.link_atribucion as link, s.latitud, s.longitud, s.prioridad
              from main_gold.gold_spots as s
              inner join main_gold.gold_clusters_zona as z on z.h3_res7 = s.h3_res7
              where s.bangumi_id = ?
@@ -385,39 +415,31 @@ fn planificar(
     let mut zonas_usadas: HashSet<String> = HashSet::new();
     let mut dias = Vec::new();
     for (n, obra) in (0..cantidad).zip(obras.iter().cycle()) {
-        // Primero zonas sin usar de la obra de turno, después de cualquiera, y por
-        // último lo que haya quedado en zonas ya visitadas.
         let libre = |l: &&Lugar| !zonas_usadas.contains(&l.h3_res7);
-        let semilla = zona_con_mas(
-            disponibles
-                .iter()
-                .filter(libre)
-                .filter(|l| l.bangumi_id == *obra),
-        )
-        .or_else(|| zona_con_mas(disponibles.iter().filter(libre)));
-        let repetir = semilla.is_none();
-        let Some(semilla) = semilla.or_else(|| zona_con_mas(disponibles.iter())) else {
+        let de_turno = |l: &&Lugar| l.bangumi_id == *obra;
+        let imperdible = disponibles
+            .iter()
+            .filter(|l| l.prioridad.is_some())
+            .min_by_key(|l| (l.prioridad, !de_turno(l), l.spot_id.clone()));
+        // Sin imperdibles: primero zonas sin usar de la obra de turno, después de
+        // cualquiera, y por último lo que haya quedado en zonas ya visitadas.
+        let Some(inicio) = imperdible
+            .or_else(|| centro_de_zona(disponibles.iter().filter(libre).filter(de_turno)))
+            .or_else(|| centro_de_zona(disponibles.iter().filter(libre)))
+            .or_else(|| centro_de_zona(disponibles.iter()))
+        else {
             break;
         };
 
-        let (inicios, otros): (Vec<&Lugar>, Vec<&Lugar>) = disponibles
+        // gold_traslados tiene todos los pares de una zona y sus vecinas: si hay par con
+        // el inicio, el lugar está en el grupo del día. Las vecinas ya usadas no entran.
+        let grupo: Vec<&Lugar> = disponibles
             .iter()
-            .filter(|l| repetir || libre(l))
-            .partition(|l| l.h3_res7 == semilla);
-        // gold_traslados tiene todos los pares de zonas vecinas: si hay par, son vecinas.
-        let vecinas: HashSet<&str> = otros
-            .iter()
-            .filter(|l| inicios.iter().any(|i| traslados.minutos(i, l).is_some()))
-            .map(|l| l.h3_res7.as_str())
+            .filter(|l| l.h3_res7 == inicio.h3_res7 || libre(l))
+            .filter(|l| traslados.minutos(inicio, l).is_some())
             .collect();
-        let mut grupo = inicios.clone();
-        grupo.extend(
-            otros
-                .iter()
-                .filter(|l| vecinas.contains(l.h3_res7.as_str())),
-        );
+        let paradas = recorrido(inicio, grupo, criterio, &traslados);
 
-        let paradas = mejor_recorrido(&grupo, inicios.len(), tope, &traslados, false);
         let elegidos: HashSet<String> = paradas.iter().map(|x| x.lugar.spot_id.clone()).collect();
         zonas_usadas.extend(paradas.iter().map(|x| x.lugar.h3_res7.clone()));
         disponibles.retain(|l| !elegidos.contains(&l.spot_id));
@@ -436,78 +458,87 @@ fn planificar(
     Ok(dias)
 }
 
-fn zona_con_mas<'a>(lugares: impl Iterator<Item = &'a Lugar>) -> Option<String> {
-    let mut cantidades: HashMap<&str, usize> = HashMap::new();
+/// De la zona con más lugares, el más cercano al centro de los lugares de esa zona.
+fn centro_de_zona<'a>(lugares: impl Iterator<Item = &'a Lugar>) -> Option<&'a Lugar> {
+    let mut zonas: HashMap<&str, Vec<&Lugar>> = HashMap::new();
     for lugar in lugares {
-        *cantidades.entry(&lugar.h3_res7).or_default() += 1;
+        zonas.entry(&lugar.h3_res7).or_default().push(lugar);
     }
     // En un empate gana la zona de id menor, para que el resultado sea reproducible.
-    cantidades
+    let (_, zona) = zonas
         .into_iter()
-        .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0)))
-        .map(|(zona, _)| zona.into())
+        .max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.cmp(a.0)))?;
+    let centro = centroide(zona.iter().copied())?;
+    zona.into_iter()
+        .filter_map(|l| Some((l, km(centro, (l.latitud?, l.longitud?)))))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(l, _)| l)
 }
 
-/// Vuelve a ordenar las paradas de un día sin perder ninguna.
-fn reordenar(lugares: &[Lugar], traslados: &Traslados) -> Vec<Parada> {
-    let lugares: Vec<&Lugar> = lugares.iter().collect();
-    mejor_recorrido(&lugares, lugares.len(), lugares.len(), traslados, true)
-}
-
-/// Prueba el vecino más cercano desde cada uno de los primeros `inicios` lugares y se
-/// queda con el recorrido de más paradas y, a igual cantidad, menos minutos.
-fn mejor_recorrido(
-    lugares: &[&Lugar],
-    inicios: usize,
-    tope: usize,
-    traslados: &Traslados,
-    saltar: bool,
-) -> Vec<Parada> {
-    let huecos = |r: &[Parada]| r.iter().filter(|x| x.minutos.is_none()).count();
-    (0..inicios)
-        .map(|inicio| recorrido(lugares, inicio, tope, traslados, saltar))
-        .min_by(|a, b| {
-            b.len()
-                .cmp(&a.len())
-                .then(huecos(a).cmp(&huecos(b)))
-                .then(suma(a).total_cmp(&suma(b)))
-        })
-        .unwrap_or_default()
-}
-
-/// Vecino más cercano. Si no queda ninguno con traslado conocido, corta o, con
-/// `saltar`, sigue con el próximo lugar y deja esos minutos sin dato.
+/// Vecino más cercano desde `inicio`, con los imperdibles antes que los comunes, hasta
+/// llegar al tope de paradas o de minutos.
 fn recorrido(
-    lugares: &[&Lugar],
-    inicio: usize,
-    tope: usize,
+    inicio: &Lugar,
+    mut quedan: Vec<&Lugar>,
+    criterio: Criterio,
     traslados: &Traslados,
-    saltar: bool,
 ) -> Vec<Parada> {
-    let mut quedan = lugares.to_vec();
-    let mut actual = quedan.remove(inicio);
+    let mut actual = inicio;
+    let mut total = 0.0;
     let mut paradas = vec![Parada {
-        lugar: actual.clone(),
+        lugar: inicio.clone(),
         minutos: None,
     }];
-    while paradas.len() < tope && !quedan.is_empty() {
-        let cercano = quedan
+    while paradas.len() < criterio.paradas {
+        let proximo = quedan
             .iter()
             .enumerate()
-            .filter_map(|(i, l)| Some((i, traslados.minutos(actual, l)?)))
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let (i, minutos) = match cercano {
-            Some((i, m)) => (i, Some(m)),
-            None if saltar => (0, None),
-            None => break,
+            .filter_map(|(i, l)| Some((i, l.prioridad.is_none(), traslados.minutos(actual, l)?)))
+            .filter(|(_, _, minutos)| total + minutos <= criterio.minutos)
+            .min_by(|a, b| a.1.cmp(&b.1).then(a.2.total_cmp(&b.2)));
+        let Some((i, _, minutos)) = proximo else {
+            break;
         };
         actual = quedan.remove(i);
+        total += minutos;
         paradas.push(Parada {
             lugar: actual.clone(),
-            minutos,
+            minutos: Some(minutos),
         });
     }
     paradas
+}
+
+/// Recalcula los minutos entre paradas consecutivas sin cambiar el orden.
+fn recalcular_tramos(paradas: &mut [Parada], traslados: &Traslados) {
+    let mut anterior: Option<Lugar> = None;
+    for parada in paradas {
+        parada.minutos = anterior
+            .as_ref()
+            .and_then(|a| traslados.minutos(a, &parada.lugar));
+        anterior = Some(parada.lugar.clone());
+    }
+}
+
+/// Promedio de coordenadas. Nulo si falta alguna.
+fn centroide<'a>(lugares: impl Iterator<Item = &'a Lugar>) -> Option<(f64, f64)> {
+    let puntos: Vec<(f64, f64)> = lugares
+        .map(|l| Some((l.latitud?, l.longitud?)))
+        .collect::<Option<_>>()?;
+    let n = puntos.len() as f64;
+    let (latitud, longitud) = puntos
+        .iter()
+        .fold((0.0, 0.0), |(a, b), (lat, lon)| (a + lat, b + lon));
+    (n > 0.0).then_some((latitud / n, longitud / n))
+}
+
+/// Distancia en línea recta (haversine) entre dos puntos (latitud, longitud) en grados.
+fn km(a: (f64, f64), b: (f64, f64)) -> f64 {
+    const RADIO_TIERRA_KM: f64 = 6371.0;
+    let (lat_a, lat_b) = (a.0.to_radians(), b.0.to_radians());
+    let h = ((lat_b - lat_a) / 2.0).sin().powi(2)
+        + lat_a.cos() * lat_b.cos() * ((b.1 - a.1).to_radians() / 2.0).sin().powi(2);
+    2.0 * RADIO_TIERRA_KM * h.sqrt().min(1.0).asin()
 }
 
 fn diff(antes: &Version, despues: &Version) -> Value {
@@ -528,6 +559,9 @@ fn diff(antes: &Version, despues: &Version) -> Value {
         "minutos_a_pie_antes": redondear(antes.minutos()),
         "minutos_a_pie_ahora": redondear(despues.minutos()),
         "diferencia_minutos_a_pie": redondear(despues.minutos() - antes.minutos()),
+        "km_entre_dias_antes": antes.km().map(redondear),
+        "km_entre_dias_ahora": despues.km().map(redondear),
+        "diferencia_km_entre_dias": antes.km().zip(despues.km()).map(|(a, b)| redondear(b - a)),
     })
 }
 
@@ -555,9 +589,14 @@ impl Dia {
             "dia": self.numero,
             "fecha": self.fecha,
             "minutos_a_pie": redondear(self.minutos()),
+            "centroide": self.centroide().map(|(lat, lon)| json!({"latitud": lat, "longitud": lon})),
             "clima": self.clima()?,
             "paradas": paradas,
         }))
+    }
+
+    fn centroide(&self) -> Option<(f64, f64)> {
+        centroide(self.paradas.iter().map(|x| &x.lugar))
     }
 
     /// Pronóstico de la zona de la primera parada.
@@ -586,6 +625,35 @@ impl Version {
         self.dias.iter().map(Dia::minutos).sum()
     }
 
+    /// Km en línea recta desde el día anterior, para cada día después del primero.
+    /// Nulo si faltan coordenadas.
+    fn tramos(&self) -> Vec<Option<f64>> {
+        self.dias
+            .windows(2)
+            .map(|par| Some(km(par[0].centroide()?, par[1].centroide()?)))
+            .collect()
+    }
+
+    /// Suma de los tramos entre días. Nula si falta alguno.
+    fn km(&self) -> Option<f64> {
+        self.tramos().into_iter().sum()
+    }
+
+    /// Pasa los días a JSON con `detalle` y les agrega el tramo desde el día anterior.
+    fn dias_json(&self, detalle: impl Fn(&Dia) -> Resultado<Value>) -> Resultado<Vec<Value>> {
+        let umbral = f64::from(positivo("EXCURSION_KM", 30)?);
+        let mut dias: Vec<Value> = self.dias.iter().map(detalle).collect::<Resultado<_>>()?;
+        for (dia, tramo) in dias.iter_mut().skip(1).zip(self.tramos()) {
+            dia["km_desde_dia_anterior"] =
+                tramo.map_or_else(|| "sin dato".into(), |km| redondear(km).into());
+            if tramo.is_some_and(|km| km > umbral) {
+                dia["excursion"] = true.into();
+                dia["tiempo_de_tren"] = "sin dato".into();
+            }
+        }
+        Ok(dias)
+    }
+
     fn obras_sin_paradas(&self) -> Vec<i64> {
         let con: HashSet<i64> = self.lugares().map(|l| l.bangumi_id).collect();
         self.obras
@@ -596,11 +664,6 @@ impl Version {
     }
 
     fn a_json(&self) -> Resultado<Value> {
-        let dias: Vec<Value> = self
-            .dias
-            .iter()
-            .map(Dia::a_json)
-            .collect::<Resultado<_>>()?;
         Ok(json!({
             "fuente": "anitabi",
             "aclaracion": ACLARACION,
@@ -608,10 +671,12 @@ impl Version {
             "version": self.version,
             "obras": titulos(&self.obras)?,
             "ritmo": self.ritmo,
-            "paradas_por_dia_max": self.paradas_por_dia,
+            "paradas_por_dia_max": self.criterio.paradas,
+            "minutos_por_dia_max": self.criterio.minutos,
             "minutos_a_pie": redondear(self.minutos()),
+            "km_entre_dias": self.km().map(redondear),
             "costos": "sin dato",
-            "dias": dias,
+            "dias": self.dias_json(Dia::a_json)?,
         }))
     }
 }
@@ -629,21 +694,27 @@ fn abrir() -> Resultado<Connection> {
 fn guardar(base: &mut Connection, v: &Version, evento: &Value) -> Resultado<()> {
     let tx = base.transaction()?;
     tx.execute(
-        "insert into itinerarios_versiones values (?, ?, ?, ?, ?, ?, now() at time zone 'UTC')",
+        "insert into itinerarios_versiones
+             (itinerario_id, version, evento, ritmo, paradas_por_dia, obras, minutos_max, creado_utc)
+         values (?, ?, ?, ?, ?, ?, ?, now() at time zone 'UTC')",
         params![
             v.itinerario_id,
             v.version,
             evento.to_string(),
             v.ritmo,
-            v.paradas_por_dia as i64,
-            serde_json::to_string(&v.obras)?
+            v.criterio.paradas as i64,
+            serde_json::to_string(&v.obras)?,
+            v.criterio.minutos
         ],
     )?;
     for dia in &v.dias {
         for (orden, parada) in (1i64..).zip(&dia.paradas) {
             let l = &parada.lugar;
             tx.execute(
-                "insert into itinerarios_paradas values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "insert into itinerarios_paradas
+                     (itinerario_id, version, dia, orden, fecha, spot_id, nombre, h3_res7, bangumi_id,
+                      autor, link, minutos_desde_anterior, latitud, longitud, prioridad)
+                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     v.itinerario_id,
                     v.version,
@@ -656,7 +727,10 @@ fn guardar(base: &mut Connection, v: &Version, evento: &Value) -> Resultado<()> 
                     l.bangumi_id,
                     l.autor,
                     l.link,
-                    parada.minutos
+                    parada.minutos,
+                    l.latitud,
+                    l.longitud,
+                    l.prioridad
                 ],
             )?;
         }
@@ -668,7 +742,7 @@ fn guardar(base: &mut Connection, v: &Version, evento: &Value) -> Resultado<()> 
 fn leer(base: &Connection, itinerario_id: i64, version: Option<i64>) -> Resultado<Version> {
     let cabecera = filas(
         base,
-        "select version, ritmo, paradas_por_dia, obras from itinerarios_versiones
+        "select version, ritmo, paradas_por_dia, minutos_max, obras from itinerarios_versiones
          where itinerario_id = ? and version = coalesce(?, version)
          order by version desc limit 1",
         &[&itinerario_id, &version],
@@ -681,7 +755,7 @@ fn leer(base: &Connection, itinerario_id: i64, version: Option<i64>) -> Resultad
     for fila in filas(
         base,
         "select dia, fecha, spot_id, nombre, h3_res7, bangumi_id, autor, link,
-                minutos_desde_anterior
+                minutos_desde_anterior, latitud, longitud, prioridad
          from itinerarios_paradas
          where itinerario_id = ? and version = ?
          order by dia, orden",
@@ -702,13 +776,19 @@ fn leer(base: &Connection, itinerario_id: i64, version: Option<i64>) -> Resultad
             });
         }
     }
+    // Las versiones viejas no guardaron el tope de minutos: se usa el actual del ritmo.
+    let ritmo: Ritmo = serde_json::from_value(cabecera["ritmo"].clone())?;
+    let (nombre, actual) = ritmo.criterio()?;
     Ok(Version {
         itinerario_id,
         version,
-        ritmo: texto(&cabecera, "ritmo")?,
-        paradas_por_dia: cabecera["paradas_por_dia"]
-            .as_u64()
-            .ok_or("paradas_por_dia inválido")? as usize,
+        ritmo: nombre.into(),
+        criterio: Criterio {
+            paradas: cabecera["paradas_por_dia"]
+                .as_u64()
+                .ok_or("paradas_por_dia inválido")? as usize,
+            minutos: cabecera["minutos_max"].as_f64().unwrap_or(actual.minutos),
+        },
         obras: serde_json::from_str(&texto(&cabecera, "obras")?)?,
         dias,
     })
@@ -722,6 +802,9 @@ fn lugar(fila: &Value) -> Resultado<Lugar> {
         bangumi_id: fila["bangumi_id"].as_i64().ok_or("spot sin obra")?,
         autor: fila["autor"].as_str().map(Into::into),
         link: fila["link"].as_str().map(Into::into),
+        latitud: fila["latitud"].as_f64(),
+        longitud: fila["longitud"].as_f64(),
+        prioridad: fila["prioridad"].as_i64(),
     })
 }
 
