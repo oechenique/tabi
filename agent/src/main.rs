@@ -31,6 +31,9 @@ const PROMPT: &str = "prompts/system.md";
 const SALIR: &str = "/salir";
 /// Tope de llamadas al modelo por pregunta, para que no quede en un bucle de tools.
 const MAX_LLAMADAS: usize = 10;
+/// Tope de tokens por respuesta si no está MAX_OUTPUT_TOKENS. Sin tope, OpenRouter
+/// exige saldo para el máximo del modelo.
+const MAX_OUTPUT_TOKENS: u64 = 1500;
 
 type Resultado<T> = Result<T, Box<dyn Error>>;
 
@@ -66,6 +69,7 @@ async fn main() -> Resultado<()> {
         .preamble(fs::read_to_string(&ruta)?)
         .dynamic_tools(tools_mcp().await?)
         .default_max_turns(MAX_LLAMADAS)
+        .max_tokens(limite("MAX_OUTPUT_TOKENS", MAX_OUTPUT_TOKENS)?)
         .add_hook(MostrarTools)
         .build();
 
@@ -81,6 +85,17 @@ fn variable(nombre: &str) -> Option<String> {
         eprintln!("Falta {nombre}: completala en .env (ver .env.example).");
     }
     valor
+}
+
+/// Lee un límite numérico del entorno. Si falta o está vacío, usa el valor por defecto.
+fn limite(nombre: &str, por_defecto: u64) -> Resultado<u64> {
+    match env::var(nombre) {
+        Ok(v) if !v.trim().is_empty() => match v.trim().parse() {
+            Ok(n) if n > 0 => Ok(n),
+            _ => Err(format!("{nombre} tiene que ser un número entero mayor que 0").into()),
+        },
+        _ => Ok(por_defecto),
+    }
 }
 
 /// Levanta el servidor MCP de Tabi por stdio y devuelve sus tools. Cada tool
