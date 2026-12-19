@@ -1,5 +1,5 @@
 //! Tabi · ingesta: binario que baja las fuentes a Landing (F1).
-//! Se corre desde la raíz del repo: `cargo run -p ingest -- <anilist|anitabi>`.
+//! Se corre desde la raíz del repo: `cargo run -p ingest -- <anilist|anitabi|openmeteo>`.
 
 use std::{error::Error, fs, thread, time::Duration};
 
@@ -9,6 +9,9 @@ const ANILIST_LANDING: &str = "data/landing/anilist";
 const ANITABI_URL: &str = "https://api.anitabi.cn/bangumi";
 const ANITABI_LANDING: &str = "data/landing/anitabi";
 const MAPEO: &str = "dbt/seeds_core/mapeo_obras.csv";
+const OPENMETEO_URL: &str = "https://api.open-meteo.com/v1/forecast";
+const OPENMETEO_LANDING: &str = "data/landing/openmeteo";
+const DUCKDB_PATH: &str = "data/tabi.duckdb";
 const USER_AGENT: &str = "tabi-ingest/0.1 (+https://github.com/oechenique/tabi)";
 
 /// Obras de prueba: (id de AniList, nombre para el archivo).
@@ -26,7 +29,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     match std::env::args().nth(1).as_deref() {
         Some("anilist") => anilist(),
         Some("anitabi") => anitabi(),
-        _ => Err("uso: ingest <anilist|anitabi>".into()),
+        Some("openmeteo") => openmeteo(),
+        _ => Err("uso: ingest <anilist|anitabi|openmeteo>".into()),
     }
 }
 
@@ -96,4 +100,61 @@ fn bajar_spots(bangumi_id: &str) -> Result<usize, Box<dyn Error>> {
     fs::write(&ruta, crudo)?;
     println!("  guardado en {ruta}");
     Ok(spots.len())
+}
+
+/// Baja el pronóstico diario de cada celda H3 de resolución 5 con spots.
+/// Si una celda falla, la loguea y sigue.
+fn openmeteo() -> Result<(), Box<dyn Error>> {
+    let celdas = celdas_con_spots()?;
+    fs::create_dir_all(OPENMETEO_LANDING)?;
+    println!("Open-Meteo: {} celdas", celdas.len());
+    for (celda, latitud, longitud) in &celdas {
+        match bajar_pronostico(celda, *latitud, *longitud) {
+            Ok(ruta) => println!("  guardado en {ruta}"),
+            Err(e) => println!("  ERROR en {celda}: {e}"),
+        }
+        // Como máximo una request por segundo.
+        thread::sleep(Duration::from_secs(1));
+    }
+    Ok(())
+}
+
+/// Lee de Gold las celdas H3 de resolución 5 con spots: (celda, latitud, longitud del centroide).
+fn celdas_con_spots() -> Result<Vec<(String, f64, f64)>, Box<dyn Error>> {
+    let ruta = std::env::var("DUCKDB_PATH").unwrap_or_else(|_| DUCKDB_PATH.into());
+    let solo_lectura = duckdb::Config::default().access_mode(duckdb::AccessMode::ReadOnly)?;
+    let base = duckdb::Connection::open_with_flags(ruta, solo_lectura)?;
+    base.execute_batch("INSTALL h3 FROM community; LOAD h3;")?;
+    let mut consulta = base.prepare(
+        "select celda, h3_cell_to_lat(celda), h3_cell_to_lng(celda) \
+         from (select distinct h3_cell_to_parent(h3_res7, 5) as celda from main_gold.gold_spots) \
+         order by celda",
+    )?;
+    let celdas = consulta
+        .query_map([], |f| Ok((f.get(0)?, f.get(1)?, f.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    Ok(celdas)
+}
+
+/// Guarda la respuesta cruda y devuelve la ruta del archivo.
+fn bajar_pronostico(celda: &str, latitud: f64, longitud: f64) -> Result<String, Box<dyn Error>> {
+    let crudo = ureq::get(OPENMETEO_URL)
+        .query("latitude", latitud.to_string())
+        .query("longitude", longitud.to_string())
+        .query(
+            "daily",
+            "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        )
+        .query("timezone", "Asia/Tokyo")
+        .header("User-Agent", USER_AGENT)
+        .config()
+        .timeout_global(Some(Duration::from_secs(30)))
+        .build()
+        .call()?
+        .body_mut()
+        .read_to_vec()?;
+
+    let ruta = format!("{OPENMETEO_LANDING}/{celda}_{}.json", fecha_carga());
+    fs::write(&ruta, crudo)?;
+    Ok(ruta)
 }
