@@ -56,7 +56,7 @@ type Resultado<T> = Result<T, Box<dyn Error>>;
 
 /// Reglas que dependen del programa: van con cualquier prompt de sistema.
 const REGLAS: &str = "
-- Escribí el nombre de cada lugar tal como viene en los datos, seguido de su spot_id entre corchetes, por ejemplo: 東福院坂 [abc123]. Un id por corchete. El programa los saca antes de mostrar la respuesta.
+- Escribí el nombre de cada lugar tal como viene en los datos, seguido de su spot_id entre corchetes, con la forma: nombre [spot_id]. Un id por corchete. Usá solo ids que hayan devuelto las herramientas. El programa los saca antes de mostrar la respuesta.
 - No escribas autores ni links de atribución: el programa agrega los créditos al final.
 - Todavía no hay datos de costos ni de precios: ante cualquier pregunta de costos, respondé sin dato, sin estimar.
 - Para armar, cambiar o comparar itinerarios usá las herramientas, y contá el diff tal como lo devuelven.
