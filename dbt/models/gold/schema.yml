@@ -1,0 +1,71 @@
+version: 2
+
+models:
+  - name: gold_obras
+    description: Catálogo de obras de anime disponibles, una fila por obra. Usar para buscar una obra por título y saber cuántos lugares reales tiene para visitar.
+    columns:
+      - name: anilist_id
+        description: Id de la obra en AniList. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: bangumi_id
+        description: Id de la obra en Bangumi. Usar para unir con gold_spots. Nulo si no se pudo confirmar.
+      - name: titulo_romaji
+        description: Título en japonés romanizado, por ejemplo "Kimi no Na wa.". Es el que aparece en gold_clusters_zona.obras.
+      - name: titulo_ingles
+        description: Título en inglés, por ejemplo "Your Name.".
+      - name: titulo_japones
+        description: Título original en japonés.
+      - name: anio
+        description: Año de estreno.
+      - name: estudios
+        description: Lista de estudios principales de animación.
+      - name: generos
+        description: Lista de géneros, en inglés, por ejemplo "Romance" o "Sports".
+      - name: cantidad_spots
+        description: Cantidad de lugares reales de la obra en gold_spots. 0 significa que no hay lugares cargados.
+
+  - name: gold_spots
+    description: Lugares reales que aparecen en las obras, una fila por lugar, con coordenadas y zona. Usar para listar qué visitar. Al mostrar un lugar hay que citar origen y link_atribucion.
+    columns:
+      - name: spot_id
+        description: Id del lugar. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: bangumi_id
+        description: Id de la obra a la que pertenece el lugar. Une con gold_obras.
+      - name: nombre
+        description: Nombre del lugar tal como figura en la fuente, en general en japonés.
+      - name: latitud
+        description: Latitud en grados decimales.
+      - name: longitud
+        description: Longitud en grados decimales.
+      - name: episodio
+        description: Episodio en que aparece el lugar. Es texto porque a veces no es un número. Nulo significa sin dato.
+      - name: segundo_escena
+        description: Segundo del episodio o película en que aparece la escena. Nulo significa sin dato.
+      - name: imagen_url
+        description: URL de la captura de la escena. Nulo significa sin dato.
+      - name: origen
+        description: Texto de atribución. Mostrarlo siempre junto al lugar o su captura.
+      - name: link_atribucion
+        description: Link a la fuente original. Mostrarlo siempre junto con origen.
+      - name: fecha_carga
+        description: Fecha y hora UTC en que se bajó el dato de la fuente.
+      - name: h3_res8
+        description: Celda H3 de resolución 8 que contiene el lugar. Dos lugares con la misma celda están muy cerca.
+      - name: h3_res7
+        description: Zona del lugar, celda H3 de resolución 7, padre de h3_res8. Une con gold_clusters_zona.
+
+  - name: gold_clusters_zona
+    description: Zonas con lugares para visitar, una fila por celda H3 de resolución 7. Usar para armar días caminables agrupando lugares de una misma zona. Es agrupación por cercanía, no tiempos de caminata.
+    columns:
+      - name: h3_res7
+        description: Id de la zona, celda H3 de resolución 7. Clave de la tabla. Une con gold_spots para listar sus lugares.
+        data_tests: [unique, not_null]
+      - name: cantidad_spots
+        description: Cantidad de lugares en la zona, sumando todas las obras.
+      - name: obras
+        description: Lista de títulos en romaji de las obras con lugares en la zona, sin repetir.
+      - name: centroide_latitud
+        description: Latitud del centro geométrico de la celda. No es un lugar para visitar.
+      - name: centroide_longitud
+        description: Longitud del centro geométrico de la celda. No es un lugar para visitar.

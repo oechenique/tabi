@@ -88,7 +88,7 @@ docker compose up --build
 Este repo es la base técnica de Tabi: estructura, ingesta, modelos dbt, servidor MCP, API y ADRs, con **datos de muestra** en [`public_samples/`](public_samples/) para que cualquiera pueda levantarlo y ver que funciona. La versión completa (prompt de sistema, seeds curados, set completo de evals, front y datos reales de las fuentes) vive en `private/`, que está en `.gitignore` y no es pública.
 
 - Agente: cada archivo se busca primero en `TABI_PRIVATE_DIR` (por defecto `private/`) y, si no está, en `public_samples/`.
-- dbt: los seeds salen de `TABI_SEEDS_DIR` (por defecto `../public_samples/seeds`).
+- dbt: los seeds salen siempre de `dbt/seeds_core/` (mapeo de ids entre fuentes) y además de `TABI_SEEDS_DIR` (por defecto `../public_samples/seeds`).
 - Para usar los seeds privados, exportá `TABI_SEEDS_DIR=../private/seeds` en la shell antes de correr dbt.
 
 ## Fuentes de datos y atribución

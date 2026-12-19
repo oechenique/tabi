@@ -8,7 +8,7 @@ const ANILIST_LANDING: &str = "data/landing/anilist";
 
 const ANITABI_URL: &str = "https://api.anitabi.cn/bangumi";
 const ANITABI_LANDING: &str = "data/landing/anitabi";
-const MAPEO: &str = "public_samples/seeds/mapeo_obras.csv";
+const MAPEO: &str = "dbt/seeds_core/mapeo_obras.csv";
 const USER_AGENT: &str = "tabi-ingest/0.1 (+https://github.com/oechenique/tabi)";
 
 /// Obras de prueba: (id de AniList, nombre para el archivo).

@@ -5,3 +5,6 @@ tabi:
       type: duckdb
       path: "{{ env_var('DUCKDB_PATH', '../data/tabi.duckdb') }}"
       threads: 4
+      extensions:
+        - name: h3
+          repo: community

@@ -8,8 +8,12 @@ models:
         description: Id de la obra en AniList. Clave de la tabla.
         data_tests: [unique, not_null]
       - name: bangumi_id
-        description: Id de la obra en Bangumi; une con silver_spots.
-        data_tests: [unique, not_null]
+        description: Id de la obra en Bangumi; une con silver_spots. Nulo si no se pudo confirmar.
+        data_tests:
+          - unique
+          - not_null:
+              config:
+                severity: warn
       - name: titulo_romaji
         description: Título en japonés romanizado.
       - name: titulo_ingles
