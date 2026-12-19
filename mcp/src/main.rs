@@ -29,8 +29,12 @@ struct BuscarObra {
 #[derive(Deserialize, JsonSchema)]
 struct Obra {
     /// Id de la obra en AniList. Hay que pasar este o bangumi_id.
+    #[serde(default)]
+    #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
     anilist_id: Option<i64>,
     /// Id de la obra en Bangumi. Hay que pasar este o anilist_id.
+    #[serde(default)]
+    #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
     bangumi_id: Option<i64>,
 }
 
