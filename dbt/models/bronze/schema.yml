@@ -1,0 +1,38 @@
+version: 2
+
+models:
+  - name: bronze_anilist
+    description: Respuestas crudas de AniList, una fila por archivo de Landing.
+    columns:
+      - name: data
+        description: Contenido crudo de la respuesta GraphQL, en JSON.
+      - name: archivo_origen
+        description: Ruta del archivo de Landing.
+      - name: fecha_carga
+        description: Fecha y hora de carga en UTC, sacada del nombre del archivo.
+
+  - name: bronze_anitabi
+    description: Spots crudos de Anitabi, una fila por spot y archivo de Landing.
+    columns:
+      - name: id
+        description: Id del spot en Anitabi.
+      - name: name
+        description: Nombre del spot.
+      - name: geo
+        description: Coordenadas como lista [latitud, longitud].
+      - name: image
+        description: URL de la captura.
+      - name: ep
+        description: Episodio tal como viene; puede ser número o texto.
+      - name: s
+        description: Segundo de la escena.
+      - name: origin
+        description: Texto de origen de la información.
+      - name: originLink
+        description: Link de origen; algunos spots lo traen acá.
+      - name: originURL
+        description: Link de origen; otros spots lo traen acá.
+      - name: archivo_origen
+        description: Ruta del archivo de Landing; incluye el bangumi_id.
+      - name: fecha_carga
+        description: Fecha y hora de carga en UTC, sacada del nombre del archivo.

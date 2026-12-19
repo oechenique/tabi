@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: silver_obras
+    description: Obras de anime, una fila por obra, con sus ids de AniList y Bangumi.
+    columns:
+      - name: anilist_id
+        description: Id de la obra en AniList. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: bangumi_id
+        description: Id de la obra en Bangumi; une con silver_spots.
+        data_tests: [unique, not_null]
+      - name: titulo_romaji
+        description: Título en japonés romanizado.
+      - name: titulo_ingles
+        description: Título en inglés.
+      - name: titulo_japones
+        description: Título original en japonés.
+      - name: anio
+        description: Año de estreno.
+      - name: estudios
+        description: Lista de estudios principales de animación.
+      - name: generos
+        description: Lista de géneros según AniList, en inglés.
+      - name: fecha_carga
+        description: Fecha y hora UTC de la carga usada, la más reciente de la obra.
+
+  - name: silver_spots
+    description: Lugares reales que aparecen en cada obra, una fila por spot.
+    columns:
+      - name: spot_id
+        description: Id del spot en Anitabi. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: bangumi_id
+        description: Id en Bangumi de la obra a la que pertenece el spot.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_obras')
+                field: bangumi_id
+      - name: nombre
+        description: Nombre del lugar tal como figura en Anitabi.
+      - name: latitud
+        description: Latitud en grados decimales.
+        data_tests: [not_null]
+      - name: longitud
+        description: Longitud en grados decimales.
+        data_tests: [not_null]
+      - name: episodio
+        description: Episodio de la escena, como texto porque a veces no es un número. Nulo si no hay dato.
+      - name: segundo_escena
+        description: Segundo del episodio en que aparece la escena. Nulo si no hay dato.
+      - name: imagen_url
+        description: URL de la captura de la escena. Nulo si no hay dato.
+      - name: origen
+        description: Texto de atribución que hay que mostrar junto a la captura.
+      - name: link_atribucion
+        description: Link a la fuente original, para la atribución.
+        data_tests: [not_null]
+      - name: fecha_carga
+        description: Fecha y hora UTC de la carga usada, la más reciente de la obra.
