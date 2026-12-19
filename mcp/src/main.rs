@@ -1,5 +1,293 @@
-//! Tabi · servidor MCP sobre DuckDB (F4).
+//! Tabi · servidor MCP sobre DuckDB (F4). Expone los modelos Gold por stdio.
+//! Se corre desde la raíz del repo: `cargo run -p mcp`.
 
-fn main() {
-    println!("tabi-mcp: scaffold (F0)");
+use std::{error::Error, fs};
+
+use duckdb::{types::Value as Dato, AccessMode, Config, Connection, ToSql};
+use rmcp::{
+    handler::server::wrapper::Parameters,
+    model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig},
+    schemars::{self, JsonSchema},
+    tool, tool_handler, tool_router,
+    transport::stdio,
+    ServerHandler, ServiceExt,
+};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+const DUCKDB_PATH: &str = "data/tabi.duckdb";
+const MANIFEST: &str = "dbt/target/manifest.json";
+
+type Resultado<T> = Result<T, Box<dyn Error>>;
+
+#[derive(Deserialize, JsonSchema)]
+struct BuscarObra {
+    /// Texto a buscar en los títulos en romaji, inglés o japonés.
+    texto: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Obra {
+    /// Id de la obra en AniList. Hay que pasar este o bangumi_id.
+    anilist_id: Option<i64>,
+    /// Id de la obra en Bangumi. Hay que pasar este o anilist_id.
+    bangumi_id: Option<i64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Spot {
+    /// Id del spot, tal como lo devuelve spots_por_obra.
+    spot_id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Zona {
+    /// Celda H3 de resolución 7, tal como la devuelven zonas_de_obra y spots_por_obra.
+    h3_res7: String,
+}
+
+struct Tabi;
+
+#[tool_router]
+impl Tabi {
+    #[tool(
+        description = "Describe los modelos de datos disponibles, con sus columnas. Usar para entender qué significa cada campo.",
+        annotations(read_only_hint = true)
+    )]
+    async fn describir_datos(&self) -> CallToolResult {
+        responder(describir_datos())
+    }
+
+    #[tool(
+        description = "Busca obras de anime por título (romaji, inglés o japonés) y devuelve sus ids. Usar primero, para obtener el id que piden las otras tools.",
+        annotations(read_only_hint = true)
+    )]
+    async fn buscar_obra(&self, Parameters(p): Parameters<BuscarObra>) -> CallToolResult {
+        responder(buscar_obra(&p.texto))
+    }
+
+    #[tool(
+        description = "Lista los lugares reales de una obra, con coordenadas, escena y zona. Al mostrar un lugar hay que citar origen y link_atribucion.",
+        annotations(read_only_hint = true)
+    )]
+    async fn spots_por_obra(&self, Parameters(p): Parameters<Obra>) -> CallToolResult {
+        responder(spots_por_obra(&p))
+    }
+
+    #[tool(
+        description = "Lista las zonas con lugares de una obra, de más a menos lugares de esa obra. Usar para armar días caminables.",
+        annotations(read_only_hint = true)
+    )]
+    async fn zonas_de_obra(&self, Parameters(p): Parameters<Obra>) -> CallToolResult {
+        responder(zonas_de_obra(&p))
+    }
+
+    #[tool(
+        description = "Lista los lugares cercanos a un spot, del más cercano al más lejano, con distancia y minutos a pie. Son estimaciones en línea recta, no rutas por calles: hay que aclararlo.",
+        annotations(read_only_hint = true)
+    )]
+    async fn traslados_desde(&self, Parameters(p): Parameters<Spot>) -> CallToolResult {
+        responder(traslados_desde(&p.spot_id))
+    }
+
+    #[tool(
+        description = "Devuelve el último pronóstico diario bajado para una zona. Si no hay filas, informar sin dato.",
+        annotations(read_only_hint = true)
+    )]
+    async fn clima_zona(&self, Parameters(p): Parameters<Zona>) -> CallToolResult {
+        responder(clima_zona(&p.h3_res7))
+    }
+}
+
+#[tool_handler(router = Self::tool_router())]
+impl ServerHandler for Tabi {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("tabi-mcp", env!("CARGO_PKG_VERSION")))
+            .with_instructions(
+                "Lugares reales de anime en Japón. Citar siempre fuente y link_atribucion. \
+                 Lo que no está en las respuestas se informa como sin dato.",
+            )
+    }
+}
+
+#[tokio::main]
+async fn main() -> Resultado<()> {
+    Tabi.serve(stdio()).await?.waiting().await?;
+    Ok(())
+}
+
+/// Los errores vuelven como resultado de la tool, para que el agente pueda leerlos.
+fn responder(resultado: Resultado<Value>) -> CallToolResult {
+    match resultado {
+        Ok(valor) => CallToolResult::structured(valor),
+        Err(e) => CallToolResult::error(vec![ContentBlock::text(e.to_string())]),
+    }
+}
+
+fn describir_datos() -> Resultado<Value> {
+    let texto = fs::read_to_string(MANIFEST)
+        .map_err(|e| format!("no se pudo leer {MANIFEST} (¿falta correr dbt build?): {e}"))?;
+    let manifest: Value = serde_json::from_str(&texto)?;
+    let nodos = manifest["nodes"]
+        .as_object()
+        .ok_or("manifest.json sin nodes")?;
+    let modelos: Vec<Value> = nodos
+        .values()
+        .filter(|n| n["resource_type"] == "model" && n["fqn"][1] == "gold")
+        .map(|n| {
+            let columnas: Vec<Value> = n["columns"]
+                .as_object()
+                .into_iter()
+                .flat_map(|c| c.values())
+                .map(|c| json!({"nombre": c["name"], "descripcion": c["description"]}))
+                .collect();
+            json!({"nombre": n["name"], "descripcion": n["description"], "columnas": columnas})
+        })
+        .collect();
+    Ok(json!({"fuente": "anilist, anitabi, open-meteo", "modelos": modelos}))
+}
+
+fn buscar_obra(texto: &str) -> Resultado<Value> {
+    let texto = texto.trim();
+    if texto.is_empty() {
+        return Err("texto vacío: hay que pasar parte de un título".into());
+    }
+    let obras = consultar(
+        "select * from main_gold.gold_obras
+         where contains(
+             strip_accents(lower(concat_ws(chr(10), titulo_romaji, titulo_ingles, titulo_japones))),
+             strip_accents(lower(?))
+         )
+         order by titulo_romaji",
+        &[&texto],
+    )?;
+    Ok(json!({"fuente": "anilist", "obras": obras}))
+}
+
+/// Busca la obra por cualquiera de sus ids. Si vienen los dos, tienen que coincidir.
+fn obtener_obra(p: &Obra) -> Resultado<(Value, i64)> {
+    if p.anilist_id.is_none() && p.bangumi_id.is_none() {
+        return Err("hay que pasar anilist_id o bangumi_id".into());
+    }
+    let obra = consultar(
+        "select anilist_id, bangumi_id, titulo_romaji from main_gold.gold_obras
+         where anilist_id = coalesce(?, anilist_id)
+           and bangumi_id is not distinct from coalesce(?, bangumi_id)",
+        &[&p.anilist_id, &p.bangumi_id],
+    )?
+    .pop()
+    .ok_or("no hay ninguna obra con ese id: usar buscar_obra")?;
+    let bangumi_id = obra["bangumi_id"]
+        .as_i64()
+        .ok_or("la obra no tiene bangumi_id confirmado: lugares sin dato")?;
+    Ok((obra, bangumi_id))
+}
+
+fn spots_por_obra(p: &Obra) -> Resultado<Value> {
+    let (obra, bangumi_id) = obtener_obra(p)?;
+    let spots = consultar(
+        "select spot_id, nombre, latitud, longitud, episodio, segundo_escena, imagen_url,
+                origen, link_atribucion, h3_res7
+         from main_gold.gold_spots
+         where bangumi_id = ?
+         order by spot_id",
+        &[&bangumi_id],
+    )?;
+    Ok(json!({"fuente": "anitabi", "obra": obra, "cantidad": spots.len(), "spots": spots}))
+}
+
+fn zonas_de_obra(p: &Obra) -> Resultado<Value> {
+    let (obra, bangumi_id) = obtener_obra(p)?;
+    let zonas = consultar(
+        "select z.h3_res7, count(*) as spots_de_la_obra, z.cantidad_spots as spots_totales,
+                z.obras, z.centroide_latitud, z.centroide_longitud
+         from main_gold.gold_clusters_zona as z
+         inner join main_gold.gold_spots as s on s.h3_res7 = z.h3_res7
+         where s.bangumi_id = ?
+         group by all
+         order by spots_de_la_obra desc, z.h3_res7",
+        &[&bangumi_id],
+    )?;
+    Ok(json!({"fuente": "anitabi", "obra": obra, "cantidad": zonas.len(), "zonas": zonas}))
+}
+
+fn traslados_desde(spot_id: &str) -> Resultado<Value> {
+    let origen = consultar(
+        "select spot_id, nombre, origen, link_atribucion from main_gold.gold_spots where spot_id = ?",
+        &[&spot_id],
+    )?
+    .pop()
+    .ok_or("no hay ningún spot con ese id: usar spots_por_obra")?;
+    // Cada par está una sola vez en gold_traslados: el spot puede ser a o b.
+    let vecinos = consultar(
+        "select s.spot_id, s.nombre, s.bangumi_id, s.latitud, s.longitud,
+                round(t.distancia_m) as distancia_m,
+                round(t.tiempo_a_pie_min, 1) as tiempo_a_pie_min,
+                t.metodo, s.origen, s.link_atribucion
+         from main_gold.gold_traslados as t
+         inner join main_gold.gold_spots as s
+             on s.spot_id = if(t.spot_id_a = $1, t.spot_id_b, t.spot_id_a)
+         where $1 in (t.spot_id_a, t.spot_id_b)
+         order by t.distancia_m, s.spot_id",
+        &[&spot_id],
+    )?;
+    Ok(json!({
+        "fuente": "anitabi",
+        "aclaracion": "Distancia en línea recta y minutos a pie estimados con velocidad y desvío supuestos. No es una ruta por calles.",
+        "desde": origen,
+        "cantidad": vecinos.len(),
+        "vecinos": vecinos,
+    }))
+}
+
+fn clima_zona(h3_res7: &str) -> Resultado<Value> {
+    let pronostico = consultar(
+        "select fecha::varchar as fecha, temperatura_max_c, temperatura_min_c,
+                probabilidad_lluvia_pct, fecha_carga::varchar as fecha_carga_utc
+         from main_gold.gold_clima_zona
+         where h3_res7 = ?
+         order by gold_clima_zona.fecha",
+        &[&h3_res7],
+    )?;
+    if pronostico.is_empty() {
+        return Err("sin dato: no hay pronóstico para esa zona".into());
+    }
+    Ok(json!({"fuente": "open-meteo", "h3_res7": h3_res7, "pronostico": pronostico}))
+}
+
+/// Corre una consulta y devuelve cada fila como objeto JSON. Abre la base en cada
+/// llamada para no dejarla tomada mientras dbt necesita escribir.
+fn consultar(sql: &str, parametros: &[&dyn ToSql]) -> Resultado<Vec<Value>> {
+    let ruta = std::env::var("DUCKDB_PATH").unwrap_or_else(|_| DUCKDB_PATH.into());
+    let solo_lectura = Config::default().access_mode(AccessMode::ReadOnly)?;
+    let base = Connection::open_with_flags(ruta, solo_lectura)?;
+    let mut consulta = base.prepare(sql)?;
+    let mut filas = consulta.query(parametros)?;
+    let columnas = filas
+        .as_ref()
+        .ok_or("consulta sin resultado")?
+        .column_names();
+
+    let mut salida = Vec::new();
+    while let Some(fila) = filas.next()? {
+        let mut objeto = Map::new();
+        for (i, columna) in columnas.iter().enumerate() {
+            objeto.insert(columna.clone(), a_json(fila.get(i)?)?);
+        }
+        salida.push(Value::Object(objeto));
+    }
+    Ok(salida)
+}
+
+fn a_json(dato: Dato) -> Resultado<Value> {
+    Ok(match dato {
+        Dato::Null => Value::Null,
+        Dato::Int(n) => n.into(),
+        Dato::BigInt(n) => n.into(),
+        Dato::Double(n) => n.into(),
+        Dato::Text(t) => t.into(),
+        Dato::List(l) => l.into_iter().map(a_json).collect::<Resultado<Value>>()?,
+        otro => return Err(format!("tipo de dato no soportado: {otro:?}").into()),
+    })
 }
