@@ -17,6 +17,8 @@ use serde_json::{json, Map, Value};
 
 const DUCKDB_PATH: &str = "data/tabi.duckdb";
 const MANIFEST: &str = "dbt/target/manifest.json";
+/// Tope de lugares en el resumen de spots_por_obra y de vecinos en traslados_desde.
+const TOPE: usize = 10;
 
 type Resultado<T> = Result<T, Box<dyn Error>>;
 
@@ -36,6 +38,20 @@ struct Obra {
     #[serde(default)]
     #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
     bangumi_id: Option<i64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SpotsDeObra {
+    #[serde(flatten)]
+    obra: Obra,
+    /// Zona (celda H3 de resolución 7) para traer el detalle completo de sus lugares.
+    #[serde(default)]
+    #[schemars(with = "String", skip_serializing_if = "Option::is_none")]
+    h3_res7: Option<String>,
+    /// true para traer el detalle completo de todos los lugares. Es una respuesta larga.
+    #[serde(default)]
+    #[schemars(with = "bool", skip_serializing_if = "Option::is_none")]
+    detalle: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -71,10 +87,10 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Lista los lugares reales de una obra, con coordenadas, escena y zona. Al mostrar un lugar hay que citar origen y link_atribucion.",
+        description = "Resume los lugares reales de una obra: cantidad total y 10 lugares de las zonas con más lugares. Para coordenadas, escena e imagen, pasar h3_res7 (una zona) o detalle=true (todos, respuesta larga). Al mostrar un lugar hay que citar origen y link_atribucion.",
         annotations(read_only_hint = true)
     )]
-    async fn spots_por_obra(&self, Parameters(p): Parameters<Obra>) -> CallToolResult {
+    async fn spots_por_obra(&self, Parameters(p): Parameters<SpotsDeObra>) -> CallToolResult {
         responder(spots_por_obra(&p))
     }
 
@@ -87,7 +103,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Lista los lugares cercanos a un spot, del más cercano al más lejano, con distancia y minutos a pie. Son estimaciones en línea recta, no rutas por calles: hay que aclararlo.",
+        description = "Lista los 10 lugares más cercanos a un spot, del más cercano al más lejano, con distancia y minutos a pie. Son estimaciones en línea recta, no rutas por calles: hay que aclararlo.",
         annotations(read_only_hint = true)
     )]
     async fn traslados_desde(&self, Parameters(p): Parameters<Spot>) -> CallToolResult {
@@ -95,7 +111,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Devuelve el último pronóstico diario bajado para una zona. Si no hay filas, informar sin dato.",
+        description = "Devuelve el último pronóstico diario bajado para una zona, con el día más frío, el más caluroso y el de más lluvia ya calculados. Si no hay filas, informar sin dato.",
         annotations(read_only_hint = true)
     )]
     async fn clima_zona(&self, Parameters(p): Parameters<Zona>) -> CallToolResult {
@@ -188,15 +204,30 @@ fn obtener_obra(p: &Obra) -> Resultado<(Value, i64)> {
     Ok((obra, bangumi_id))
 }
 
-fn spots_por_obra(p: &Obra) -> Resultado<Value> {
-    let (obra, bangumi_id) = obtener_obra(p)?;
+fn spots_por_obra(p: &SpotsDeObra) -> Resultado<Value> {
+    let (obra, bangumi_id) = obtener_obra(&p.obra)?;
+    let zona = p.h3_res7.as_deref().filter(|z| !z.trim().is_empty());
+    if zona.is_none() && p.detalle != Some(true) {
+        let mut spots = consultar(
+            "select spot_id, nombre, h3_res7, origen, link_atribucion
+             from main_gold.gold_spots
+             where bangumi_id = ?
+             order by count(*) over (partition by h3_res7) desc, h3_res7, spot_id",
+            &[&bangumi_id],
+        )?;
+        let cantidad = spots.len();
+        spots.truncate(TOPE);
+        return Ok(
+            json!({"fuente": "anitabi", "obra": obra, "cantidad": cantidad, "mostrados": spots.len(), "spots": spots}),
+        );
+    }
     let spots = consultar(
         "select spot_id, nombre, latitud, longitud, episodio, segundo_escena, imagen_url,
                 origen, link_atribucion, h3_res7
          from main_gold.gold_spots
-         where bangumi_id = ?
+         where bangumi_id = ? and h3_res7 = coalesce(?, h3_res7)
          order by spot_id",
-        &[&bangumi_id],
+        &[&bangumi_id, &zona],
     )?;
     Ok(json!({"fuente": "anitabi", "obra": obra, "cantidad": spots.len(), "spots": spots}))
 }
@@ -224,7 +255,7 @@ fn traslados_desde(spot_id: &str) -> Resultado<Value> {
     .pop()
     .ok_or("no hay ningún spot con ese id: usar spots_por_obra")?;
     // Cada par está una sola vez en gold_traslados: el spot puede ser a o b.
-    let vecinos = consultar(
+    let mut vecinos = consultar(
         "select s.spot_id, s.nombre, s.bangumi_id, s.latitud, s.longitud,
                 round(t.distancia_m) as distancia_m,
                 round(t.tiempo_a_pie_min, 1) as tiempo_a_pie_min,
@@ -236,11 +267,14 @@ fn traslados_desde(spot_id: &str) -> Resultado<Value> {
          order by t.distancia_m, s.spot_id",
         &[&spot_id],
     )?;
+    let cantidad = vecinos.len();
+    vecinos.truncate(TOPE);
     Ok(json!({
         "fuente": "anitabi",
         "aclaracion": "Distancia en línea recta y minutos a pie estimados con velocidad y desvío supuestos. No es una ruta por calles.",
         "desde": origen,
-        "cantidad": vecinos.len(),
+        "cantidad": cantidad,
+        "mostrados": vecinos.len(),
         "vecinos": vecinos,
     }))
 }
@@ -257,7 +291,27 @@ fn clima_zona(h3_res7: &str) -> Resultado<Value> {
     if pronostico.is_empty() {
         return Err("sin dato: no hay pronóstico para esa zona".into());
     }
-    Ok(json!({"fuente": "open-meteo", "h3_res7": h3_res7, "pronostico": pronostico}))
+    Ok(json!({
+        "fuente": "open-meteo",
+        "h3_res7": h3_res7,
+        "dia_mas_frio": dia_extremo(&pronostico, "temperatura_min_c", -1.0),
+        "dia_mas_caluroso": dia_extremo(&pronostico, "temperatura_max_c", 1.0),
+        "dia_mas_lluvia": dia_extremo(&pronostico, "probabilidad_lluvia_pct", 1.0),
+        "pronostico": pronostico,
+    }))
+}
+
+/// Día con el valor más alto de `campo` (signo 1) o el más bajo (signo -1). Si hay
+/// empate, el primero; si ningún día tiene dato, null.
+fn dia_extremo(pronostico: &[Value], campo: &str, signo: f64) -> Value {
+    pronostico
+        .iter()
+        .filter_map(|dia| Some((dia, dia[campo].as_f64()? * signo)))
+        .reduce(|mejor, otro| if otro.1 > mejor.1 { otro } else { mejor })
+        .map_or(
+            Value::Null,
+            |(dia, _)| json!({"fecha": dia["fecha"], campo: dia[campo]}),
+        )
 }
 
 /// Corre una consulta y devuelve cada fila como objeto JSON. Abre la base en cada
