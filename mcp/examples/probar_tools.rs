@@ -52,8 +52,10 @@ fn mostrar_dias(version: &Value) {
         );
         for p in dia["paradas"].as_array().into_iter().flatten() {
             println!(
-                "    +{} min {} {} imperdible: {}",
-                p["minutos_desde_anterior"], p["nombre"], p["atribucion"]["autor"], p["imperdible"]
+                "    +{} min {}: {} escenas",
+                p["minutos_desde_anterior"],
+                p["nombre"],
+                cantidad(&p["escenas"])
             );
         }
     }
@@ -115,7 +117,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     mostrar_dias(&v1);
 
     let id = &v1["itinerario_id"];
-    let spot = &v1["dias"][0]["paradas"][1]["spot_id"];
+    let spot = &v1["dias"][0]["paradas"][1]["escenas"][0]["spot_id"];
     for evento in [
         json!({"itinerario_id": id, "evento": "cancelar_dia", "dia": 2}),
         json!({"itinerario_id": id, "evento": "sumar_obra", "anilist_id": 98444}),
@@ -127,8 +129,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             "  v{} {}: entran {}, salen {}, minutos {} -> {} ({}), km entre días {} -> {} ({})",
             cambio["version"],
             cambio["cambio"]["evento"],
-            diff["cantidad_entran"],
-            diff["cantidad_salen"],
+            diff["escenas_que_entran"],
+            diff["escenas_que_salen"],
             diff["minutos_a_pie_antes"],
             diff["minutos_a_pie_ahora"],
             diff["diferencia_minutos_a_pie"],

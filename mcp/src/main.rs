@@ -121,7 +121,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Arma y guarda un itinerario nuevo (versión 1) por día, con paradas ordenadas, minutos a pie estimados y km entre días. Marca como excursion los días lejos del anterior: hay que avisarlo. Necesita las obras, la cantidad de días y el ritmo."
+        description = "Arma y guarda un itinerario nuevo (versión 1) por día, con paradas ordenadas, minutos a pie estimados y km entre días. Cada parada agrupa escenas cercanas. Marca como excursion los días lejos del anterior: hay que avisarlo. Necesita las obras, la cantidad de días y el ritmo."
     )]
     async fn armar_itinerario(
         &self,
@@ -131,7 +131,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Cambia un itinerario guardado: cancela un día, quita un spot o suma una obra (en un día nuevo al final). Guarda una versión nueva y devuelve el diff contra la anterior: lugares, minutos a pie y km entre días."
+        description = "Cambia un itinerario guardado: cancela un día, quita un spot (una escena) o suma una obra (en un día nuevo al final). Guarda una versión nueva y devuelve el diff contra la anterior: lugares, minutos a pie y km entre días."
     )]
     async fn replanificar(
         &self,

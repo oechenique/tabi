@@ -9,13 +9,20 @@ Todo lo que sigue es criterio nuestro, no datos medidos. Lo aplica el código de
 
 ## Decisión
 
+### Paradas y escenas
+- Los spots que están todos a menos de `AGRUPAR_METROS` entre sí (150 m por defecto, en línea recta) forman una sola parada, con la lista de sus escenas. El tope de paradas del ritmo cuenta paradas, no escenas.
+- Los spots se reparten con los imperdibles primero y después por `spot_id`. Cada uno va a la primera parada en la que entra: por eso una cadena de lugares cercanos puede quedar en más de una parada.
+- La parada toma el nombre y la ubicación de su escena principal: el imperdible de mayor prioridad; si no hay, el spot de mayor `segundo_escena`; si ninguno tiene ese dato, el primero en orden.
+- Los minutos entre paradas se miden entre escenas principales. Lo que se camina dentro de una parada no está contado.
+- Cada escena conserva su autor y su link.
+
 ### Inicio de cada día
 1. El imperdible de mayor prioridad que todavía no se visitó (seed `imperdibles.csv`, prioridad 1 a 3, donde 1 es la más alta). En un empate va primero el de la obra de turno y después el de `spot_id` menor.
-2. Si no quedan imperdibles, la zona (celda H3 de resolución 7) con más spots. Se arranca por el spot más cercano al centro de los spots de esa zona.
+2. Si no quedan imperdibles, la zona (celda H3 de resolución 7) con más spots. Se arranca por la parada más cercana al centro de las paradas de esa zona.
 
 ### Cómo se completa
-- Entran en el día los spots de la zona de inicio y de sus zonas vecinas, que son los pares que tiene `gold_traslados`.
-- Se avanza por vecino más cercano, con los minutos de `gold_traslados`. Si hay imperdibles a mano, van antes que los spots comunes.
+- Entran en el día las paradas de la zona de inicio y de sus zonas vecinas, que son los pares que tiene `gold_traslados`.
+- Se avanza por vecino más cercano, con los minutos de `gold_traslados`. Si hay imperdibles a mano, van antes que las paradas comunes.
 - El día termina al llegar a la cantidad de paradas o al tope de minutos a pie del ritmo, lo que pase primero:
 
 | Ritmo | Paradas | Minutos a pie |
@@ -35,9 +42,9 @@ Todo lo que sigue es criterio nuestro, no datos medidos. Lo aplica el código de
 
 ### Replanificación
 - `cancelar_dia` saca el día. Los demás conservan su número y su fecha.
-- `quitar_spot` saca la parada sin reemplazarla ni cambiar el orden del resto, y recalcula los minutos.
+- `quitar_spot` saca una escena. Si era la principal, la parada toma la siguiente según el mismo criterio; si era la única, se va la parada. No se reemplaza ni cambia el orden del resto, y se recalculan los minutos.
 - `sumar_obra` agrega un día al final solo para esa obra, sin tocar los anteriores. Se numera y se fecha a continuación del último día que quedó.
-- Cada cambio guarda una versión nueva con los topes de la versión 1. El diff informa spots, minutos a pie y km entre días.
+- Cada cambio guarda una versión nueva con los topes de la versión 1. El diff informa escenas, paradas, minutos a pie y km entre días.
 
 ### Clima y costos
 - El clima de un día es el de la zona de su primera parada, y solo si el itinerario tiene fecha de inicio.
