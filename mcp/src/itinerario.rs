@@ -723,12 +723,48 @@ impl Dia {
             "minutos_a_pie": redondear(self.minutos()),
             "centroide": self.centroide().map(|(lat, lon)| json!({"latitud": lat, "longitud": lon})),
             "clima": self.clima()?,
+            "etiqueta": self.etiqueta()?,
             "paradas": paradas,
         }))
     }
 
     fn centroide(&self) -> Option<(f64, f64)> {
         centroide(self.paradas.iter().map(|x| &x.lugar))
+    }
+
+    /// Reglas de etiqueta de los tipos de lugar del día, con las paradas a las que aplican.
+    fn etiqueta(&self) -> Resultado<Vec<Value>> {
+        let mut reglas: Vec<(Value, Value)> = Vec::new();
+        for (numero, parada) in (1i64..).zip(&self.paradas) {
+            let ids: Vec<&str> = parada.escenas().map(|l| l.spot_id.as_str()).collect();
+            for mut regla in consultar(
+                "select regla_id, tipo_lugar, tipo_regla, regla, fuente, es_ejemplo
+                 from main_gold.gold_etiqueta
+                 where tipo_lugar in (
+                     select tipo_lugar from main_gold.gold_spots
+                     where list_contains(from_json(?, '[\"VARCHAR\"]'), spot_id)
+                 )
+                 order by regla_id",
+                &[&serde_json::to_string(&ids)?],
+            )? {
+                let id = regla["regla_id"].take();
+                if let Some(campos) = regla.as_object_mut() {
+                    campos.remove("regla_id");
+                }
+                match reglas.iter_mut().find(|(otra, _)| *otra == id) {
+                    Some((_, ya)) => {
+                        if let Some(paradas) = ya["paradas"].as_array_mut() {
+                            paradas.push(numero.into());
+                        }
+                    }
+                    None => {
+                        regla["paradas"] = json!([numero]);
+                        reglas.push((id, regla));
+                    }
+                }
+            }
+        }
+        Ok(reglas.into_iter().map(|(_, regla)| regla).collect())
     }
 
     /// Pronóstico de la zona de la primera parada.

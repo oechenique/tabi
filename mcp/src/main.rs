@@ -155,7 +155,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Arma y guarda un itinerario nuevo (versión 1) por día, con paradas ordenadas, minutos a pie estimados y km entre días. Cada parada agrupa escenas cercanas. Marca como excursion los días lejos del anterior: hay que avisarlo. Necesita las obras, la cantidad de días y el ritmo."
+        description = "Arma y guarda un itinerario nuevo (versión 1) por día, con paradas ordenadas, minutos a pie estimados y km entre días. Cada parada agrupa escenas cercanas. Marca como excursion los días lejos del anterior: hay que avisarlo. Cada día ya trae en etiqueta los consejos de sus paradas: no llamar a consejos para eso; si es_ejemplo es true, aclarar que son de muestra. Necesita las obras, la cantidad de días y el ritmo."
     )]
     async fn armar_itinerario(
         &self,

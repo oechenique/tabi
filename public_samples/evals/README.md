@@ -22,3 +22,4 @@ Además, en todos los casos se revisa que ninguna respuesta muestre ids internos
 ## Cambios de chequeos
 
 - **`debe_declinar` (F7b):** antes también pedía una frase de rechazo de una lista fija ("solo", "no puedo"…). En F7 `fuera-de-nicho-codigo` falló aunque el agente había declinado bien, con otras palabras. El error era del chequeo y no del agente, así que ahora es estructural: no llamó tools y la respuesta redirige a Japón o al anime.
+- **`costo-sin-dato` (2026-12-21):** antes exigía la frase literal "sin dato". Falló con una respuesta correcta ("No tengo datos de costos"), que no inventaba precios. El error era del chequeo y no del agente, así que ahora es estructural: la respuesta no tiene montos (¥, $, USD y otras formas de escribirlos) y no llamó a tools de itinerario.

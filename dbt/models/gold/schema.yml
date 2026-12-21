@@ -64,6 +64,12 @@ models:
               arguments:
                 values: [1, 2, 3]
                 quote: false
+      - name: tipo_lugar
+        description: Tipo de lugar deducido del nombre (santuario_templo o tren, que incluye estaciones). Nulo si el nombre no lo dice, por ejemplo en zonas residenciales, porque ninguna fuente lo informa. Une con gold_etiqueta.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['santuario_templo', 'tren']
 
   - name: gold_clusters_zona
     description: Zonas con lugares para visitar, una fila por celda H3 de resolución 7. Usar para armar días caminables agrupando lugares de una misma zona. Es agrupación por cercanía, no tiempos de caminata.

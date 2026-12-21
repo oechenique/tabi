@@ -46,6 +46,10 @@ Todo lo que sigue es criterio nuestro, no datos medidos. Lo aplica el código de
 - `sumar_obra` agrega un día al final solo para esa obra, sin tocar los anteriores. Se numera y se fecha a continuación del último día que quedó.
 - Cada cambio guarda una versión nueva con los topes de la versión 1. El diff informa escenas, paradas, minutos a pie y km entre días.
 
+### Etiqueta
+- Cada día trae las reglas de `gold_etiqueta` que aplican a sus paradas, según `gold_spots.tipo_lugar`. Así el modelo no tiene que pedirlas aparte.
+- `tipo_lugar` sale del nombre del lugar: santuario o templo, y tren (estaciones incluidas). Las zonas residenciales no se detectan, porque ninguna fuente dice cuáles lo son.
+
 ### Clima y costos
 - El clima de un día es el de la zona de su primera parada, y solo si el itinerario tiene fecha de inicio.
 - Los costos son `sin dato` hasta que haya una fuente.
