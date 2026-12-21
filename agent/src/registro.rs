@@ -22,11 +22,38 @@ pub enum Origen {
     Eval,
 }
 
+/// Proveedor del LLM.
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Proveedor {
+    Openrouter,
+    Openai,
+}
+
+impl Proveedor {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Openrouter => "openrouter",
+            Self::Openai => "openai",
+        }
+    }
+
+    /// Variable de entorno con su clave.
+    pub fn clave(self) -> &'static str {
+        match self {
+            Self::Openrouter => "OPENROUTER_API_KEY",
+            Self::Openai => "OPENAI_API_KEY",
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct Turno {
     pub timestamp: String,
     pub session_id: String,
     pub origen: Origen,
+    pub proveedor: Proveedor,
+    pub modelo: String,
     /// Identifica la corrida de evals. Nulo en los demás orígenes.
     pub corrida_id: Option<String>,
     pub tools: Vec<String>,

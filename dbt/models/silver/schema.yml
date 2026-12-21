@@ -99,6 +99,15 @@ models:
           - accepted_values:
               arguments:
                 values: ['api', 'terminal', 'eval']
+      - name: proveedor
+        description: Proveedor del LLM (openrouter u openai). Los turnos que no lo guardaban son de OpenRouter, el único que había.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['openrouter', 'openai']
+      - name: modelo
+        description: Id del modelo, como lo nombra el proveedor. Nulo en los turnos que no lo guardaban.
       - name: corrida_id
         description: Id de la corrida de evals, con su fecha y hora UTC de inicio. Nulo en otros orígenes.
       - name: fecha_hora

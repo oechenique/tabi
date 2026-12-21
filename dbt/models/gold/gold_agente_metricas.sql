@@ -1,9 +1,11 @@
 {{ config(materialized='table') }}
 
--- Las evals se agrupan por corrida, para compararlas entre sí; el resto, por día.
+-- Las evals se agrupan por corrida, para compararlas entre sí; el resto, por día. Siempre se
+-- separa por proveedor del LLM.
 select
     min(fecha) as fecha,
     origen,
+    proveedor,
     corrida_id,
     count(*) as turnos,
     sum(tokens_entrada + tokens_salida)::bigint as tokens_totales,
@@ -14,4 +16,4 @@ select
     count(eval_aprobada) as evals,
     round(100 * avg(eval_aprobada::integer), 1) as evals_aprobadas_pct
 from {{ ref('silver_agente_turnos') }}
-group by origen, corrida_id, case when origen != 'eval' then fecha end
+group by origen, proveedor, corrida_id, case when origen != 'eval' then fecha end

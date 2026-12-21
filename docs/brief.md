@@ -140,7 +140,7 @@ Cada modelo lleva descripción y tests en su `schema.yml`. Esa descripción es l
 - Prompt de sistema cerrado al nicho, igual que Mila
 
 ### 6.3 LLM
-- Vía OpenRouter, con el modelo configurable por variable de entorno
+- Vía OpenRouter u OpenAI directo, con el proveedor y el modelo configurables por variable de entorno
 - Opción de modelo local con Ollama para demo a costo cero
 
 ---

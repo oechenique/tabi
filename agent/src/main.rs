@@ -1,4 +1,4 @@
-//! Tabi · agente (rig + OpenRouter) con las tools del servidor MCP, por terminal o por API web.
+//! Tabi · agente (rig, con OpenRouter u OpenAI) con las tools del servidor MCP, por terminal o por API web.
 //! Se corre desde la raíz del repo: `cargo build -p mcp && cargo run -p agent`.
 //! Con el subcomando `serve` levanta la API: `cargo run -p agent -- serve`.
 //! Con `eval` corre las evals: `cargo run -p agent -- eval`. Con `eval --veces N`, cada caso
@@ -21,7 +21,7 @@ use std::{
     time::Instant,
 };
 
-use registro::{Origen, Turno};
+use registro::{Origen, Proveedor, Turno};
 use rig::{
     agent::{
         hook::{DispatchAction, DispatchEvent},
@@ -32,9 +32,12 @@ use rig::{
         Message,
     },
     error::{ErrorKind, ErrorReport},
-    providers::openrouter::{
-        self,
-        extension::{DataCollection, OpenRouterOptions, ProviderPreferences},
+    providers::{
+        openai::OpenAI,
+        openrouter::{
+            self,
+            extension::{DataCollection, OpenRouterOptions, ProviderPreferences},
+        },
     },
     tool::{
         rmcp::{client_config, McpConnection},
@@ -73,6 +76,13 @@ const REGLAS: &str = "
 - Todavía no hay datos de costos ni de precios: ante cualquier pregunta de costos, respondé sin dato, sin estimar.
 - Para armar, cambiar o comparar itinerarios usá las herramientas, y contá el diff tal como lo devuelven.
 - Si un día viene marcado como excursion, avisalo siempre: está lejos del día anterior, a tantos km en línea recta, y el tiempo de tren es sin dato.";
+
+/// El agente de rig, con el proveedor y el modelo que se guardan en cada turno.
+struct Agente {
+    rig: Agent,
+    proveedor: Proveedor,
+    modelo: String,
+}
 
 /// Spots que devolvieron las tools, por spot_id.
 type Spots = BTreeMap<String, Spot>;
@@ -151,8 +161,8 @@ async fn main() -> Resultado<()> {
         Err(e) if !e.not_found() => return Err(format!("no se pudo leer .env: {e}").into()),
         _ => {}
     }
-    let (Some(clave), Some(modelo)) = (variable("OPENROUTER_API_KEY"), variable("LLM_MODEL"))
-    else {
+    let proveedor = proveedor()?;
+    let (Some(clave), Some(modelo)) = (variable(proveedor.clave()), variable("LLM_MODEL")) else {
         std::process::exit(1);
     };
 
@@ -165,19 +175,35 @@ async fn main() -> Resultado<()> {
     );
     let max_tool_calls = limite("MAX_TOOL_CALLS", MAX_TOOL_CALLS)?;
     let max_caracteres = limite("MENSAJE_MAX_CARACTERES", MENSAJE_MAX_CARACTERES)?;
-    let proveedores = ProviderPreferences::new().data_collection(data_collection()?);
+    let base = match proveedor {
+        Proveedor::Openrouter => {
+            let preferencias = ProviderPreferences::new().data_collection(data_collection()?);
+            AgentBuilder::new(openrouter::new(clave).chat(&modelo))
+                .provider_option(OpenRouterOptions::new().provider(preferencias))
+        }
+        // Responses y no Chat Completions: ahí GPT-6 no acepta tools si razona.
+        Proveedor::Openai => AgentBuilder::new(OpenAI::new(clave).responses(&modelo)),
+    };
 
     let mcp = conectar_mcp().await?;
-    let agente = AgentBuilder::new(openrouter::new(clave).chat(&modelo))
+    let rig = base
         .preamble(prompt)
         .dynamic_tools(tools_mcp(&mcp).await?)
         // Una llamada al modelo por tool, más una si se pasa del tope y otra para responder.
         .default_max_turns(usize::try_from(max_tool_calls)?.saturating_add(2))
         .max_tokens(limite("MAX_OUTPUT_TOKENS", MAX_OUTPUT_TOKENS)?)
-        .provider_option(OpenRouterOptions::new().provider(proveedores))
         .build();
 
-    gris(&format!("modelo: {modelo} · prompt: {}", ruta.display()));
+    gris(&format!(
+        "proveedor: {} · modelo: {modelo} · prompt: {}",
+        proveedor.nombre(),
+        ruta.display()
+    ));
+    let agente = Agente {
+        rig,
+        proveedor,
+        modelo,
+    };
     match modo {
         Origen::Api => api::servir(agente, mcp, max_tool_calls, max_caracteres).await,
         Origen::Eval => evals::correr(&agente, max_tool_calls, max_caracteres, veces).await,
@@ -205,6 +231,16 @@ fn limite(nombre: &str, por_defecto: u64) -> Resultado<u64> {
             _ => Err(format!("{nombre} tiene que ser un número entero mayor que 0").into()),
         },
         _ => Ok(por_defecto),
+    }
+}
+
+/// Proveedor del LLM. Por defecto, OpenRouter.
+fn proveedor() -> Resultado<Proveedor> {
+    let valor = env::var("LLM_PROVIDER").unwrap_or_default();
+    match valor.trim() {
+        "" | "openrouter" => Ok(Proveedor::Openrouter),
+        "openai" => Ok(Proveedor::Openai),
+        _ => Err("LLM_PROVIDER tiene que ser openrouter u openai".into()),
     }
 }
 
@@ -246,7 +282,7 @@ fn ruta_servidor() -> io::Result<PathBuf> {
     Ok(env::current_exe()?.with_file_name(format!("mcp{}", env::consts::EXE_SUFFIX)))
 }
 
-async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resultado<()> {
+async fn chat(agente: &Agente, max_tool_calls: u64, max_caracteres: u64) -> Resultado<()> {
     let mut sesion = Sesion::default();
     let session_id = format!("terminal-{}", registro::marca(chrono::Utc::now()));
     loop {
@@ -291,7 +327,7 @@ async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resul
 /// Un turno de la conversación, igual para la terminal, la API y las evals. Devuelve también
 /// su registro, sin guardar: las evals le suman los chequeos.
 async fn turno(
-    agente: &Agent,
+    agente: &Agente,
     sesion: &mut Sesion,
     pregunta: &str,
     max_tool_calls: u64,
@@ -300,7 +336,7 @@ async fn turno(
 ) -> (Resultado<Respuesta>, Turno) {
     let (inicio, reloj) = (chrono::Utc::now(), Instant::now());
     let llamadas = Arc::default();
-    let respuesta = preguntar(agente, sesion, pregunta, max_tool_calls, &llamadas).await;
+    let respuesta = preguntar(&agente.rig, sesion, pregunta, max_tool_calls, &llamadas).await;
     let tools = llamadas
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -310,6 +346,8 @@ async fn turno(
         timestamp: inicio.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         session_id: session_id.into(),
         origen,
+        proveedor: agente.proveedor,
+        modelo: agente.modelo.clone(),
         corrida_id: None,
         tools,
         tokens_entrada: ok.and_then(|r| r.tokens_entrada),

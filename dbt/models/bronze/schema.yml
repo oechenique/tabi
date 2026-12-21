@@ -62,6 +62,10 @@ models:
         description: Id de la conversación.
       - name: origen
         description: De dónde vino el turno (api, terminal o eval).
+      - name: proveedor
+        description: Proveedor del LLM. Nulo en los turnos anteriores a LLM_PROVIDER, que no lo guardaban.
+      - name: modelo
+        description: Id del modelo, como lo nombra el proveedor. Nulo en los turnos que no lo guardaban.
       - name: corrida_id
         description: Id de la corrida de evals. Nulo en otros orígenes y en las primeras corridas, que no lo guardaban.
       - name: tools

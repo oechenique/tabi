@@ -9,7 +9,6 @@ use std::{
 };
 
 use regex::Regex;
-use rig::Agent;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::time::sleep;
@@ -17,7 +16,7 @@ use tokio::time::sleep;
 use crate::{
     content, gris,
     registro::{marca, Chequeo, Origen},
-    turno, Respuesta, Resultado, Sesion,
+    turno, Agente, Respuesta, Resultado, Sesion,
 };
 
 const EVALS: &str = "evals/evals.jsonl";
@@ -72,7 +71,7 @@ struct Corrida {
 
 /// Corre cada caso `veces` veces e informa su tasa de aprobación.
 pub async fn correr(
-    agente: &Agent,
+    agente: &Agente,
     max_tool_calls: u64,
     max_caracteres: u64,
     veces: usize,
@@ -178,7 +177,7 @@ fn leer(texto: &str, max_caracteres: u64) -> Resultado<Vec<Caso>> {
 /// Corre los mensajes en una sesión propia y guarda cada turno. Los chequeos van en el último.
 /// Devuelve también los tokens de entrada y de salida.
 async fn correr_caso(
-    agente: &Agent,
+    agente: &Agente,
     caso: &Caso,
     corrida_id: &str,
     session_id: &str,

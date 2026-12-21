@@ -4,6 +4,9 @@ select
     regexp_extract(archivo_origen, '([^/\\]+)\.json$', 1) as turno_id,
     session_id,
     origen,
+    -- Los turnos sin proveedor son anteriores a LLM_PROVIDER: solo se podía usar OpenRouter.
+    coalesce(proveedor, 'openrouter') as proveedor,
+    modelo,
     -- Las primeras corridas no guardaban corrida_id, pero está en el session_id.
     coalesce(
         corrida_id,

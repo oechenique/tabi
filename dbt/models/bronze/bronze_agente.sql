@@ -10,6 +10,8 @@ from read_json(
         'timestamp': 'VARCHAR',
         'session_id': 'VARCHAR',
         'origen': 'VARCHAR',
+        'proveedor': 'VARCHAR',
+        'modelo': 'VARCHAR',
         'corrida_id': 'VARCHAR',
         'tools': 'VARCHAR[]',
         'tokens_entrada': 'BIGINT',

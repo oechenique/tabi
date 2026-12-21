@@ -39,7 +39,7 @@ Motor: DuckDB (con extensiones spatial y h3). Orquestación sin Airflow: schedul
 | Transformación | dbt con `dbt-duckdb` |
 | Capa agéntica | Servidor MCP en Rust + agente con `rig` |
 | API | Axum (Rust) |
-| LLM | OpenRouter (modelo por variable de entorno) u Ollama local |
+| LLM | OpenRouter u OpenAI (proveedor y modelo por variable de entorno) u Ollama local |
 | Front | MapLibre + chat |
 | Contenedores | Docker Compose |
 
@@ -68,7 +68,7 @@ tabi/
 Requisitos: Rust (cargo), Python 3 y Docker.
 
 ```bash
-cp .env.example .env          # completar OPENROUTER_API_KEY y LLM_MODEL
+cp .env.example .env          # completar LLM_PROVIDER, la clave de ese proveedor y LLM_MODEL
 
 # Rust
 cargo build

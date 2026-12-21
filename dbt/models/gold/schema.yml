@@ -201,13 +201,16 @@ models:
         data_tests: [not_null]
 
   - name: gold_agente_metricas
-    description: Métricas de uso del propio agente, una fila por corrida en las evals y una por día UTC y origen en el resto. Son de observabilidad interna, no datos de viaje.
+    description: Métricas de uso del propio agente, una fila por corrida y proveedor del LLM en las evals y una por día UTC, origen y proveedor en el resto. Son de observabilidad interna, no datos de viaje.
     columns:
       - name: fecha
-        description: Día UTC. En las evals, el día en que empezó la corrida. Clave junto con origen y corrida_id.
+        description: Día UTC. En las evals, el día en que empezó la corrida. Clave junto con origen, proveedor y corrida_id.
         data_tests: [not_null]
       - name: origen
         description: De dónde vinieron los turnos (api, terminal o eval).
+        data_tests: [not_null]
+      - name: proveedor
+        description: Proveedor del LLM que respondió los turnos (openrouter u openai).
         data_tests: [not_null]
       - name: corrida_id
         description: Id de la corrida de evals. Nulo en los demás orígenes.

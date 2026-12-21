@@ -14,21 +14,21 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use rig::{tool::rmcp::McpConnection, Agent};
+use rig::tool::rmcp::McpConnection;
 use rmcp::model::CallToolRequestParams;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
-use crate::{geojson, limite, registro::Origen, turno, Resultado, Sesion};
+use crate::{geojson, limite, registro::Origen, turno, Agente, Resultado, Sesion};
 
 /// Valores por defecto de lo que se configura en .env.
 const PUERTO: u64 = 3000;
 const MAX_SESIONES: u64 = 20;
 
 struct Api {
-    agente: Agent,
+    agente: Agente,
     mcp: McpConnection,
     max_tool_calls: u64,
     max_caracteres: u64,
@@ -76,7 +76,7 @@ impl IntoResponse for Falla {
 }
 
 pub async fn servir(
-    agente: Agent,
+    agente: Agente,
     mcp: McpConnection,
     max_tool_calls: u64,
     max_caracteres: u64,
