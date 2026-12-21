@@ -17,7 +17,13 @@ Además, en todos los casos se revisa que ninguna respuesta muestre ids internos
 
 ## Topes de tokens
 
-`max_tokens` es lo que usó cada caso en la corrida de F7 (2026-12-21) más un 20 %, redondeado a la centena. No es un objetivo: sirve para detectar que un caso empezó a gastar más. El consumo sale de `silver_agente_turnos`.
+`max_tokens` es lo que usó cada caso en la corrida de `be933bb` (2026-12-21, `corrida_id` `20261221T164642Z`) más un 20 %, redondeado a la centena. No es un objetivo: sirve para detectar que un caso empezó a gastar más. El consumo sale de `silver_agente_turnos`.
+
+**Recalibración por adoptar el prompt real.** Los topes anteriores salían de la corrida de F7, hecha con el prompt de ejemplo. Se cambiaron porque el prompt real gasta más, no para tapar una regresión:
+
+- El prompt corto suma unos 180 tokens fijos por llamada al modelo. Esa cuenta incluye la descripción más larga de `armar_itinerario`, que cambió en la misma corrida.
+- El costo total de las 20 evals es 7 % mayor que con el prompt de ejemplo (178.251 tokens contra 166.893).
+- Antes se probó y se descartó un prompt largo, que costaba 60 % más (267.736 tokens).
 
 ## Cambios de chequeos
 
