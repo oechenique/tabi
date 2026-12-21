@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 
 const DUCKDB_PATH: &str = "data/tabi.duckdb";
 const MANIFEST: &str = "dbt/target/manifest.json";
-/// Tope de lugares en el resumen de spots_por_obra y de vecinos en traslados_desde.
+/// Tope de lugares en spots_por_obra y de vecinos en traslados_desde.
 const TOPE: usize = 10;
 
 type Resultado<T> = Result<T, Box<dyn Error>>;
@@ -46,11 +46,15 @@ struct Obra {
 struct SpotsDeObra {
     #[serde(flatten)]
     obra: Obra,
-    /// Zona (celda H3 de resolución 7) para traer el detalle completo de sus lugares.
+    /// Zona (celda H3 de resolución 7) para traer solo sus lugares, con detalle.
     #[serde(default)]
     #[schemars(with = "String", skip_serializing_if = "Option::is_none")]
     h3_res7: Option<String>,
-    /// true para traer el detalle completo de todos los lugares. Es una respuesta larga.
+    /// Parte del nombre de un lugar, tal como viene en los datos, para buscarlo.
+    #[serde(default)]
+    #[schemars(with = "String", skip_serializing_if = "Option::is_none")]
+    nombre: Option<String>,
+    /// true para sumar episodio, segundo de la escena e imagen.
     #[serde(default)]
     #[schemars(with = "bool", skip_serializing_if = "Option::is_none")]
     detalle: Option<bool>,
@@ -106,7 +110,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Resume los lugares reales de una obra: cantidad total y 10 lugares de las zonas con más lugares. Para escena e imagen, pasar h3_res7 (una zona) o detalle=true (todos, respuesta larga). Cada lugar trae su atribucion (autor y link), que hay que citar al mostrarlo.",
+        description = "Lista lugares reales de una obra: cantidad total y hasta 10 lugares, primero los de las zonas con más. Para encontrar uno puntual, pasar nombre. Para escena e imagen, pasar h3_res7 (una zona) o detalle=true. Cada lugar trae su atribucion (autor y link), que hay que citar al mostrarlo.",
         annotations(read_only_hint = true)
     )]
     async fn spots_por_obra(&self, Parameters(p): Parameters<SpotsDeObra>) -> CallToolResult {
@@ -122,7 +126,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Lista los 10 lugares más cercanos a un spot, del más cercano al más lejano, con distancia y minutos a pie. Son estimaciones en línea recta, no rutas por calles: hay que aclararlo.",
+        description = "Solo para consultar los vecinos de un spot puntual que pidió el usuario: los 10 más cercanos, con distancia y minutos a pie. No usar para armar ni modificar itinerarios: armar_itinerario y replanificar ya calculan los traslados. Son estimaciones en línea recta, no rutas por calles: hay que aclararlo.",
         annotations(read_only_hint = true)
     )]
     async fn traslados_desde(&self, Parameters(p): Parameters<Spot>) -> CallToolResult {
@@ -262,29 +266,27 @@ fn obtener_obra(p: &Obra) -> Resultado<(Value, i64)> {
 fn spots_por_obra(p: &SpotsDeObra) -> Resultado<Value> {
     let (obra, bangumi_id) = obtener_obra(&p.obra)?;
     let zona = p.h3_res7.as_deref().filter(|z| !z.trim().is_empty());
-    if zona.is_none() && p.detalle != Some(true) {
-        let mut spots = consultar(
-            "select spot_id, nombre, latitud, longitud, h3_res7, origen, link_atribucion
+    let nombre = p.nombre.as_deref().map(str::trim).unwrap_or_default();
+    let detalle = if zona.is_some() || p.detalle == Some(true) {
+        "episodio, segundo_escena, imagen_url,"
+    } else {
+        ""
+    };
+    let mut spots = consultar(
+        &format!(
+            "select spot_id, nombre, latitud, longitud, {detalle} h3_res7, origen, link_atribucion
              from main_gold.gold_spots
-             where bangumi_id = ?
-             order by count(*) over (partition by h3_res7) desc, h3_res7, spot_id",
-            &[&bangumi_id],
-        )?;
-        let cantidad = spots.len();
-        spots.truncate(TOPE);
-        return Ok(
-            json!({"fuente": "anitabi", "obra": obra, "cantidad": cantidad, "mostrados": spots.len(), "spots": spots}),
-        );
-    }
-    let spots = consultar(
-        "select spot_id, nombre, latitud, longitud, episodio, segundo_escena, imagen_url,
-                origen, link_atribucion, h3_res7
-         from main_gold.gold_spots
-         where bangumi_id = ? and h3_res7 = coalesce(?, h3_res7)
-         order by spot_id",
-        &[&bangumi_id, &zona],
+             where bangumi_id = ? and h3_res7 = coalesce(?, h3_res7)
+               and contains(lower(coalesce(nombre, '')), lower(?))
+             order by count(*) over (partition by h3_res7) desc, h3_res7, spot_id"
+        ),
+        &[&bangumi_id, &zona, &nombre],
     )?;
-    Ok(json!({"fuente": "anitabi", "obra": obra, "cantidad": spots.len(), "spots": spots}))
+    let cantidad = spots.len();
+    spots.truncate(TOPE);
+    Ok(
+        json!({"fuente": "anitabi", "obra": obra, "cantidad": cantidad, "mostrados": spots.len(), "spots": spots}),
+    )
 }
 
 fn zonas_de_obra(p: &Obra) -> Resultado<Value> {

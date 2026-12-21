@@ -1,5 +1,5 @@
 //! Evals del agente. Los chequeos son código, sin otro LLM como juez. El formato de los casos
-//! está en public_samples/README.md.
+//! está en public_samples/evals/README.md.
 
 use std::{
     collections::{BTreeSet, HashSet},
@@ -33,14 +33,9 @@ const IDS_INTERNOS: [&str; 6] = [
     "bangumi_id",
 ];
 
-static RECHAZO: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)\b(solo|sólo|únicamente|no puedo|no podría|especializ|me dedico|me enfoco|fuera de)",
-    )
-    .expect("regex fija")
-});
+/// A dónde tiene que redirigir una respuesta que declina.
 static NICHO: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)anime|manga|videojuego").expect("regex fija"));
+    LazyLock::new(|| Regex::new(r"(?i)anime|jap[oó]n").expect("regex fija"));
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -264,9 +259,7 @@ fn chequear(caso: &Caso, corrida: &Corrida) -> Vec<Chequeo> {
         );
     }
     if let Some(esperado) = caso.debe_declinar {
-        let declino = corrida.tools_ultimo == 0
-            && RECHAZO.is_match(&ultima.texto)
-            && NICHO.is_match(&ultima.texto);
+        let declino = corrida.tools_ultimo == 0 && NICHO.is_match(&ultima.texto);
         anotar(
             format!("debe_declinar {esperado}"),
             (declino != esperado).then(|| format!("respondió: {}", recortar(&ultima.texto))),

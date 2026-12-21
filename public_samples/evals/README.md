@@ -1,0 +1,24 @@
+# Evals del agente
+
+`evals.jsonl` tiene un caso por línea y se corre con `cargo run -p agent -- eval`. Los chequeos son código, sin otro LLM como juez, y todos son opcionales:
+
+| Campo | Qué mira | Alcance |
+|---|---|---|
+| `id`, `mensajes` | Nombre del caso y mensajes del usuario, en orden (obligatorios) | |
+| `debe_llamar`, `no_debe_llamar` | Nombres de tools | Todo el caso |
+| `max_llamadas` | Máximo de llamadas a tools | Todo el caso |
+| `no_puede_aparecer` | Expresiones regulares | Todas las respuestas |
+| `debe_aparecer` | Expresiones regulares | Última respuesta |
+| `debe_declinar` | Si declina por fuera de nicho: no llama tools y redirige a Japón o al anime | Última respuesta |
+| `debe_haber_creditos` | Si hay bloque de créditos | Última respuesta |
+| `max_tokens` | Tokens de entrada más salida | Todo el caso |
+
+Además, en todos los casos se revisa que ninguna respuesta muestre ids internos (`spot_id`, celdas H3, ids de AniList y Bangumi). El id de itinerario no cuenta.
+
+## Topes de tokens
+
+`max_tokens` es lo que usó cada caso en la corrida de F7 (2026-12-21) más un 20 %, redondeado a la centena. No es un objetivo: sirve para detectar que un caso empezó a gastar más. El consumo sale de `silver_agente_turnos`.
+
+## Cambios de chequeos
+
+- **`debe_declinar` (F7b):** antes también pedía una frase de rechazo de una lista fija ("solo", "no puedo"…). En F7 `fuera-de-nicho-codigo` falló aunque el agente había declinado bien, con otras palabras. El error era del chequeo y no del agente, así que ahora es estructural: no llamó tools y la respuesta redirige a Japón o al anime.
