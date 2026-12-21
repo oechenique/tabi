@@ -637,7 +637,12 @@ fn diff(antes: &Version, despues: &Version) -> Value {
         let en_b: HashSet<&str> = b.lugares().map(|l| l.spot_id.as_str()).collect();
         a.lugares()
             .filter(|l| !en_b.contains(l.spot_id.as_str()))
-            .map(Lugar::a_json)
+            .map(|l| {
+                let mut lugar = l.a_json();
+                lugar["latitud"] = l.latitud.into();
+                lugar["longitud"] = l.longitud.into();
+                lugar
+            })
             .collect()
     };
     let (entran, salen) = (solo_en(despues, antes), solo_en(antes, despues));
@@ -678,6 +683,8 @@ impl Dia {
                     "parada": i + 1,
                     "nombre": x.lugar.nombre,
                     "h3_res7": x.lugar.h3_res7,
+                    "latitud": x.lugar.latitud,
+                    "longitud": x.lugar.longitud,
                     "escenas": escenas,
                 });
                 // La primera parada no tiene tramo; en las demás, null es sin dato.

@@ -89,7 +89,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Resume los lugares reales de una obra: cantidad total y 10 lugares de las zonas con más lugares. Para coordenadas, escena e imagen, pasar h3_res7 (una zona) o detalle=true (todos, respuesta larga). Cada lugar trae su atribucion (autor y link), que hay que citar al mostrarlo.",
+        description = "Resume los lugares reales de una obra: cantidad total y 10 lugares de las zonas con más lugares. Para escena e imagen, pasar h3_res7 (una zona) o detalle=true (todos, respuesta larga). Cada lugar trae su atribucion (autor y link), que hay que citar al mostrarlo.",
         annotations(read_only_hint = true)
     )]
     async fn spots_por_obra(&self, Parameters(p): Parameters<SpotsDeObra>) -> CallToolResult {
@@ -239,7 +239,7 @@ fn spots_por_obra(p: &SpotsDeObra) -> Resultado<Value> {
     let zona = p.h3_res7.as_deref().filter(|z| !z.trim().is_empty());
     if zona.is_none() && p.detalle != Some(true) {
         let mut spots = consultar(
-            "select spot_id, nombre, h3_res7, origen, link_atribucion
+            "select spot_id, nombre, latitud, longitud, h3_res7, origen, link_atribucion
              from main_gold.gold_spots
              where bangumi_id = ?
              order by count(*) over (partition by h3_res7) desc, h3_res7, spot_id",
@@ -279,7 +279,8 @@ fn zonas_de_obra(p: &Obra) -> Resultado<Value> {
 
 fn traslados_desde(spot_id: &str) -> Resultado<Value> {
     let origen = consultar(
-        "select spot_id, nombre, origen, link_atribucion from main_gold.gold_spots where spot_id = ?",
+        "select spot_id, nombre, latitud, longitud, origen, link_atribucion
+         from main_gold.gold_spots where spot_id = ?",
         &[&spot_id],
     )?
     .pop()

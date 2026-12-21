@@ -1,7 +1,10 @@
-//! Tabi · agente por terminal (F5a): rig + OpenRouter, con las tools del servidor MCP.
+//! Tabi · agente (rig + OpenRouter) con las tools del servidor MCP, por terminal o por API web.
 //! Se corre desde la raíz del repo: `cargo build -p mcp && cargo run -p agent`.
+//! Con el subcomando `serve` levanta la API: `cargo run -p agent -- serve`.
 
+mod api;
 mod content;
+mod geojson;
 
 use std::{
     collections::BTreeMap,
@@ -39,6 +42,7 @@ use tokio::process::Command;
 
 const PROMPT: &str = "prompts/system.md";
 const SALIR: &str = "/salir";
+const SERVE: &str = "serve";
 /// Elementos de cada lista que se guardan en el historial.
 const ELEMENTOS_HISTORIAL: usize = 3;
 
@@ -52,7 +56,7 @@ const MENSAJE_MAX_CARACTERES: u64 = 1000;
 /// Tokens que se le piden al modelo como máximo cuando declina una consulta fuera de tema.
 const OFFTOPIC_MAX_TOKENS: u64 = 80;
 
-type Resultado<T> = Result<T, Box<dyn Error>>;
+type Resultado<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
 /// Reglas que dependen del programa: van con cualquier prompt de sistema.
 const REGLAS: &str = "
@@ -69,6 +73,23 @@ struct Spot {
     nombre: String,
     autor: String,
     link: String,
+}
+
+/// Lo que se recuerda de una conversación.
+#[derive(Default)]
+struct Sesion {
+    historial: Vec<Message>,
+    conocidos: Spots,
+}
+
+struct Respuesta {
+    texto: String,
+    /// Bloque de créditos, si hay lugares que acreditar.
+    creditos: Option<String>,
+    /// Resultados de las tools de este turno, completos.
+    resultados: Vec<Value>,
+    tokens_entrada: Option<u64>,
+    tokens_salida: Option<u64>,
 }
 
 /// Muestra en gris cada tool que llama el agente y corta las que pasan el tope.
@@ -99,6 +120,12 @@ impl AgentHook for ControlTools {
 
 #[tokio::main]
 async fn main() -> Resultado<()> {
+    let argumentos: Vec<String> = env::args().skip(1).collect();
+    let servir = match argumentos.as_slice() {
+        [] => false,
+        [uno] if uno == SERVE => true,
+        _ => return Err(format!("uso: agent [{SERVE}]").into()),
+    };
     match dotenvy::dotenv() {
         Err(e) if !e.not_found() => return Err(format!("no se pudo leer .env: {e}").into()),
         _ => {}
@@ -119,17 +146,21 @@ async fn main() -> Resultado<()> {
     let max_caracteres = limite("MENSAJE_MAX_CARACTERES", MENSAJE_MAX_CARACTERES)?;
     let proveedores = ProviderPreferences::new().data_collection(data_collection()?);
 
+    let mcp = conectar_mcp().await?;
     let agente = AgentBuilder::new(openrouter::new(clave).chat(&modelo))
         .preamble(prompt)
-        .dynamic_tools(tools_mcp().await?)
+        .dynamic_tools(tools_mcp(&mcp).await?)
         // Una llamada al modelo por tool, más una si se pasa del tope y otra para responder.
         .default_max_turns(usize::try_from(max_tool_calls)?.saturating_add(2))
         .max_tokens(limite("MAX_OUTPUT_TOKENS", MAX_OUTPUT_TOKENS)?)
         .provider_option(OpenRouterOptions::new().provider(proveedores))
         .build();
 
-    println!("Tabi · escribí tu pregunta, o {SALIR} para terminar.");
     gris(&format!("modelo: {modelo} · prompt: {}", ruta.display()));
+    if servir {
+        return api::servir(agente, mcp, max_tool_calls, max_caracteres).await;
+    }
+    println!("Tabi · escribí tu pregunta, o {SALIR} para terminar.");
     chat(&agente, max_tool_calls, max_caracteres).await
 }
 
@@ -163,9 +194,8 @@ fn data_collection() -> Resultado<DataCollection> {
     }
 }
 
-/// Levanta el servidor MCP de Tabi por stdio y devuelve sus tools. Cada tool
-/// mantiene viva la conexión.
-async fn tools_mcp() -> Resultado<Vec<DynamicTool>> {
+/// Levanta el servidor MCP de Tabi por stdio.
+async fn conectar_mcp() -> Resultado<McpConnection> {
     let servidor = ruta_servidor()?;
     let proceso = TokioChildProcess::new(Command::new(&servidor)).map_err(|e| {
         format!(
@@ -176,8 +206,11 @@ async fn tools_mcp() -> Resultado<Vec<DynamicTool>> {
     let cliente = client_config("tabi-agent", env!("CARGO_PKG_VERSION"))
         .serve(proceso)
         .await?;
-    McpConnection::new(cliente)
-        .tools()
+    Ok(McpConnection::new(cliente))
+}
+
+async fn tools_mcp(mcp: &McpConnection) -> Resultado<Vec<DynamicTool>> {
+    mcp.tools()
         .await?
         .into_iter()
         .map(|tool| Ok(DynamicTool::try_from(tool)?))
@@ -190,8 +223,7 @@ fn ruta_servidor() -> io::Result<PathBuf> {
 }
 
 async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resultado<()> {
-    let mut historial: Vec<Message> = Vec::new();
-    let mut conocidos = Spots::new();
+    let mut sesion = Sesion::default();
     loop {
         print!("\nvos> ");
         io::stdout().flush()?;
@@ -205,32 +237,61 @@ async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resul
             pregunta if pregunta.chars().count() as u64 > max_caracteres => {
                 eprintln!("\nEl mensaje pasa los {max_caracteres} caracteres: acortalo.");
             }
-            pregunta => match agente
-                .prompt(pregunta)
-                .history(historial.iter().cloned())
-                .add_hook(ControlTools {
-                    llamadas: AtomicU64::new(0),
-                    tope: max_tool_calls,
-                })
-                .await
-            {
+            pregunta => match preguntar(agente, &mut sesion, pregunta, max_tool_calls).await {
                 Ok(respuesta) => {
-                    let del_turno = spots_de(respuesta.messages());
-                    historial.extend(respuesta.messages().iter().cloned().map(resumir_mensaje));
-                    println!(
-                        "\ntabi> {}",
-                        con_creditos(respuesta.output(), del_turno, &mut conocidos)
-                    );
-                    let uso = respuesta.usage();
-                    gris(&format!(
-                        "tokens: {} de entrada, {} de salida",
-                        o_sin_dato(uso.input_tokens),
-                        o_sin_dato(uso.output_tokens)
-                    ));
+                    println!("\ntabi> {}", respuesta.texto);
+                    if let Some(creditos) = &respuesta.creditos {
+                        println!("\n{creditos}");
+                    }
+                    respuesta.mostrar_tokens();
                 }
                 Err(e) => eprintln!("\nERROR: {e}"),
             },
         }
+    }
+}
+
+/// Un turno de la conversación, igual para la terminal y la API. Si falla, la sesión no cambia.
+async fn preguntar(
+    agente: &Agent,
+    sesion: &mut Sesion,
+    pregunta: &str,
+    max_tool_calls: u64,
+) -> Resultado<Respuesta> {
+    let respuesta = agente
+        .prompt(pregunta)
+        .history(sesion.historial.iter().cloned())
+        .add_hook(ControlTools {
+            llamadas: AtomicU64::new(0),
+            tope: max_tool_calls,
+        })
+        .await?;
+    let resultados = resultados_de(respuesta.messages());
+    let mut del_turno = Spots::new();
+    for valor in &resultados {
+        juntar_spots(valor, &mut del_turno);
+    }
+    sesion
+        .historial
+        .extend(respuesta.messages().iter().cloned().map(resumir_mensaje));
+    let (texto, creditos) = con_creditos(respuesta.output(), del_turno, &mut sesion.conocidos);
+    let uso = respuesta.usage();
+    Ok(Respuesta {
+        texto,
+        creditos,
+        resultados,
+        tokens_entrada: uso.input_tokens,
+        tokens_salida: uso.output_tokens,
+    })
+}
+
+impl Respuesta {
+    fn mostrar_tokens(&self) {
+        gris(&format!(
+            "tokens: {} de entrada, {} de salida",
+            o_sin_dato(self.tokens_entrada),
+            o_sin_dato(self.tokens_salida)
+        ));
     }
 }
 
@@ -243,22 +304,20 @@ fn json_de(dato: &ToolResultContent) -> Option<Value> {
     }
 }
 
-/// Spots que devolvieron las tools en estos mensajes.
-fn spots_de(mensajes: &[Message]) -> Spots {
-    let mut spots = Spots::new();
+/// Resultados de las tools en estos mensajes.
+fn resultados_de(mensajes: &[Message]) -> Vec<Value> {
+    let mut resultados = Vec::new();
     for mensaje in mensajes {
         let Message::User { content } = mensaje else {
             continue;
         };
         for parte in content {
             if let UserContent::ToolResult(resultado) = parte {
-                for valor in resultado.content.iter().filter_map(json_de) {
-                    juntar_spots(&valor, &mut spots);
-                }
+                resultados.extend(resultado.content.iter().filter_map(json_de));
             }
         }
     }
-    spots
+    resultados
 }
 
 fn juntar_spots(valor: &Value, spots: &mut Spots) {
@@ -284,10 +343,14 @@ fn juntar_spots(valor: &Value, spots: &mut Spots) {
     }
 }
 
-/// Saca los ids de la respuesta y le agrega los créditos de los spots que menciona, por
+/// Saca los ids de la respuesta y arma aparte los créditos de los spots que menciona, por
 /// id o por nombre. Si no se reconoce ninguno pero las tools devolvieron spots en este
 /// turno, acredita a todos esos: es preferible acreditar de más.
-fn con_creditos(mut texto: String, del_turno: Spots, conocidos: &mut Spots) -> String {
+fn con_creditos(
+    mut texto: String,
+    del_turno: Spots,
+    conocidos: &mut Spots,
+) -> (String, Option<String>) {
     let ids_del_turno: Vec<String> = del_turno.keys().cloned().collect();
     conocidos.extend(del_turno);
 
@@ -313,13 +376,14 @@ fn con_creditos(mut texto: String, del_turno: Spots, conocidos: &mut Spots) -> S
             links.push(&spot.link);
         }
     }
-    if !creditos.is_empty() {
-        texto.push_str("\n\nCréditos de los lugares:");
-        for (autor, links) in creditos {
-            texto.push_str(&format!("\n- {autor}: {}", links.join(" , ")));
-        }
+    if creditos.is_empty() {
+        return (texto, None);
     }
-    texto
+    let mut bloque = String::from("Créditos de los lugares:");
+    for (autor, links) in creditos {
+        bloque.push_str(&format!("\n- {autor}: {}", links.join(" , ")));
+    }
+    (texto, Some(bloque))
 }
 
 /// Achica los resultados de tools de un mensaje antes de guardarlo en el historial.
