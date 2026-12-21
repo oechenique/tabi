@@ -95,7 +95,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("  {} zonas; la primera: {zona}", zonas["cantidad"]);
 
     let spot_id = json!({"spot_id": spots["spots"][0]["spot_id"]});
-    let traslados = llamar(&cliente, "traslados_desde", spot_id).await?;
+    let traslados = llamar(&cliente, "vecinos_de_un_spot", spot_id).await?;
     println!("  {}", traslados["aclaracion"]);
     println!(
         "  {} vecinos; el más cercano: {}",

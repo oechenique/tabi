@@ -70,38 +70,64 @@ struct Corrida {
     error: Option<String>,
 }
 
-pub async fn correr(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resultado<()> {
+/// Corre cada caso `veces` veces e informa su tasa de aprobación.
+pub async fn correr(
+    agente: &Agent,
+    max_tool_calls: u64,
+    max_caracteres: u64,
+    veces: usize,
+) -> Resultado<()> {
     let ruta = content::resolve(EVALS)
         .ok_or_else(|| format!("no está {EVALS} en private/ ni en public_samples/"))?;
     let casos = leer(&fs::read_to_string(&ruta)?, max_caracteres)?;
-    let total = casos.len();
-    println!("Evals: {total} casos de {}", ruta.display());
+    let total = casos.len() * veces;
+    println!(
+        "Evals: {} casos de {}, repeticiones por caso: {veces}",
+        casos.len(),
+        ruta.display()
+    );
 
     let corrida = marca(chrono::Utc::now());
     let mut resultados = Vec::new();
     for caso in casos {
-        let (chequeos, tokens) = correr_caso(agente, &caso, &corrida, max_tool_calls).await;
-        resultados.push((caso.id, chequeos, tokens));
+        let mut intentos = Vec::new();
+        for intento in 1..=veces {
+            // Con un solo intento, el session_id queda igual que siempre.
+            let sufijo = if veces > 1 {
+                format!("#{intento}")
+            } else {
+                String::new()
+            };
+            let session_id = format!("eval-{corrida}-{}{sufijo}", caso.id);
+            intentos.push(correr_caso(agente, &caso, &corrida, &session_id, max_tool_calls).await);
+        }
+        resultados.push((caso.id, intentos));
     }
 
     let (mut pasan, mut entrada, mut salida) = (0, 0, 0);
     println!();
-    for (id, chequeos, tokens) in &resultados {
-        let fallos: Vec<&Chequeo> = chequeos.iter().filter(|c| !c.paso).collect();
-        entrada += tokens.0;
-        salida += tokens.1;
-        pasan += usize::from(fallos.is_empty());
+    for (id, intentos) in &resultados {
+        let aprobados = intentos.iter().filter(|(c, _)| aprobado(c)).count();
+        let (e, s) = intentos
+            .iter()
+            .fold((0, 0), |(e, s), (_, t)| (e + t.0, s + t.1));
+        pasan += aprobados;
+        entrada += e;
+        salida += s;
         println!(
-            "{} {id} ({} tokens)",
-            if fallos.is_empty() { "PASA " } else { "FALLA" },
-            tokens.0 + tokens.1
+            "{} {id}: {aprobados}/{veces}, {} % ({} tokens)",
+            if aprobados == veces { "PASA " } else { "FALLA" },
+            100 * aprobados / veces,
+            e + s
         );
-        for fallo in fallos {
-            println!(
-                "      {}: {}",
-                fallo.chequeo,
-                fallo.motivo.as_deref().unwrap_or("sin dato")
-            );
+        for (n, (chequeos, _)) in (1..).zip(intentos) {
+            for fallo in chequeos.iter().filter(|c| !c.paso) {
+                println!(
+                    "      intento {n}, {}: {}",
+                    fallo.chequeo,
+                    fallo.motivo.as_deref().unwrap_or("sin dato")
+                );
+            }
         }
     }
     println!(
@@ -112,6 +138,10 @@ pub async fn correr(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) ->
         return Err(format!("{} evals no pasaron", total - pasan).into());
     }
     Ok(())
+}
+
+fn aprobado(chequeos: &[Chequeo]) -> bool {
+    chequeos.iter().all(|c| c.paso)
 }
 
 /// Un caso por línea. Valida todo antes de gastar tokens.
@@ -151,9 +181,9 @@ async fn correr_caso(
     agente: &Agent,
     caso: &Caso,
     corrida_id: &str,
+    session_id: &str,
     max_tool_calls: u64,
 ) -> (Vec<Chequeo>, (u64, u64)) {
-    let session_id = format!("eval-{corrida_id}-{}", caso.id);
     let mut sesion = Sesion::default();
     let mut corrida = Corrida::default();
     let mut ultimo = None;
@@ -165,7 +195,7 @@ async fn correr_caso(
             mensaje,
             max_tool_calls,
             Origen::Eval,
-            &session_id,
+            session_id,
         )
         .await;
         registro.corrida_id = Some(corrida_id.into());
@@ -190,7 +220,7 @@ async fn correr_caso(
         registro.chequeos = Some(chequeos.clone());
         registro.guardar();
     }
-    gris(&format!("[eval] {} terminó", caso.id));
+    gris(&format!("[eval] {session_id} terminó"));
     (chequeos, corrida.tokens())
 }
 

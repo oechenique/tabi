@@ -1,7 +1,8 @@
 //! Tabi · agente (rig + OpenRouter) con las tools del servidor MCP, por terminal o por API web.
 //! Se corre desde la raíz del repo: `cargo build -p mcp && cargo run -p agent`.
 //! Con el subcomando `serve` levanta la API: `cargo run -p agent -- serve`.
-//! Con `eval` corre las evals: `cargo run -p agent -- eval`.
+//! Con `eval` corre las evals: `cargo run -p agent -- eval`. Con `eval --veces N`, cada caso
+//! se corre N veces.
 
 mod api;
 mod content;
@@ -49,6 +50,7 @@ const PROMPT: &str = "prompts/system.md";
 const SALIR: &str = "/salir";
 const SERVE: &str = "serve";
 const EVAL: &str = "eval";
+const VECES: &str = "--veces";
 /// Elementos de cada lista que se guardan en el historial.
 const ELEMENTOS_HISTORIAL: usize = 3;
 
@@ -130,11 +132,20 @@ impl AgentHook for ControlTools {
 #[tokio::main]
 async fn main() -> Resultado<()> {
     let argumentos: Vec<String> = env::args().skip(1).collect();
+    let mut veces = 1;
     let modo = match argumentos.as_slice() {
         [] => Origen::Terminal,
         [uno] if uno == SERVE => Origen::Api,
         [uno] if uno == EVAL => Origen::Eval,
-        _ => return Err(format!("uso: agent [{SERVE} | {EVAL}]").into()),
+        [uno, opcion, n] if uno == EVAL && opcion == VECES => {
+            veces = n
+                .parse()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or_else(|| format!("{VECES} tiene que ser un número entero mayor que 0"))?;
+            Origen::Eval
+        }
+        _ => return Err(format!("uso: agent [{SERVE} | {EVAL} [{VECES} N]]").into()),
     };
     match dotenvy::dotenv() {
         Err(e) if !e.not_found() => return Err(format!("no se pudo leer .env: {e}").into()),
@@ -169,7 +180,7 @@ async fn main() -> Resultado<()> {
     gris(&format!("modelo: {modelo} · prompt: {}", ruta.display()));
     match modo {
         Origen::Api => api::servir(agente, mcp, max_tool_calls, max_caracteres).await,
-        Origen::Eval => evals::correr(&agente, max_tool_calls, max_caracteres).await,
+        Origen::Eval => evals::correr(&agente, max_tool_calls, max_caracteres, veces).await,
         Origen::Terminal => {
             println!("Tabi · escribí tu pregunta, o {SALIR} para terminar.");
             chat(&agente, max_tool_calls, max_caracteres).await

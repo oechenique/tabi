@@ -1,6 +1,6 @@
 # Evals del agente
 
-`evals.jsonl` tiene un caso por línea y se corre con `cargo run -p agent -- eval`. Los chequeos son código, sin otro LLM como juez, y todos son opcionales:
+`evals.jsonl` tiene un caso por línea y se corre con `cargo run -p agent -- eval`. Con `eval --veces N` corre cada caso N veces e informa la tasa de aprobación de cada uno, para detectar casos inestables. Los chequeos son código, sin otro LLM como juez, y todos son opcionales:
 
 | Campo | Qué mira | Alcance |
 |---|---|---|

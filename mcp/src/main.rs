@@ -19,8 +19,10 @@ use serde_json::{json, Map, Value};
 
 const DUCKDB_PATH: &str = "data/tabi.duckdb";
 const MANIFEST: &str = "dbt/target/manifest.json";
-/// Tope de lugares en spots_por_obra y de vecinos en traslados_desde.
+/// Tope de lugares en spots_por_obra y de vecinos en vecinos_de_un_spot.
 const TOPE: usize = 10;
+
+const FALTA_SPOT: &str = "vecinos_de_un_spot necesita un spot_id real, de los que devuelve spots_por_obra. Para armar un viaje se usa armar_itinerario.";
 
 type Resultado<T> = Result<T, Box<dyn Error>>;
 
@@ -63,7 +65,9 @@ struct SpotsDeObra {
 #[derive(Deserialize, JsonSchema)]
 struct Spot {
     /// Id del spot, tal como lo devuelve spots_por_obra.
-    spot_id: String,
+    // Acepta cualquier cosa para poder contestar qué hacer, en vez de un error de formato.
+    #[schemars(with = "String")]
+    spot_id: Option<Value>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -129,8 +133,9 @@ impl Tabi {
         description = "Solo para consultar los vecinos de un spot puntual que pidió el usuario: los 10 más cercanos, con distancia y minutos a pie. No usar para armar ni modificar itinerarios: armar_itinerario y replanificar ya calculan los traslados. Son estimaciones en línea recta, no rutas por calles: hay que aclararlo.",
         annotations(read_only_hint = true)
     )]
-    async fn traslados_desde(&self, Parameters(p): Parameters<Spot>) -> CallToolResult {
-        responder(traslados_desde(&p.spot_id))
+    async fn vecinos_de_un_spot(&self, Parameters(p): Parameters<Spot>) -> CallToolResult {
+        let spot_id = p.spot_id.as_ref().and_then(Value::as_str);
+        responder(vecinos_de_un_spot(spot_id.unwrap_or_default()))
     }
 
     #[tool(
@@ -304,14 +309,14 @@ fn zonas_de_obra(p: &Obra) -> Resultado<Value> {
     Ok(json!({"fuente": "anitabi", "obra": obra, "cantidad": zonas.len(), "zonas": zonas}))
 }
 
-fn traslados_desde(spot_id: &str) -> Resultado<Value> {
+fn vecinos_de_un_spot(spot_id: &str) -> Resultado<Value> {
     let origen = consultar(
         "select spot_id, nombre, latitud, longitud, origen, link_atribucion
          from main_gold.gold_spots where spot_id = ?",
         &[&spot_id],
     )?
     .pop()
-    .ok_or("no hay ningún spot con ese id: usar spots_por_obra")?;
+    .ok_or(FALTA_SPOT)?;
     // Cada par está una sola vez en gold_traslados: el spot puede ser a o b.
     let mut vecinos = consultar(
         "select s.spot_id, s.nombre, s.bangumi_id, s.latitud, s.longitud,
