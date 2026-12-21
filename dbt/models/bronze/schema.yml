@@ -62,6 +62,8 @@ models:
         description: Id de la conversación.
       - name: origen
         description: De dónde vino el turno (api, terminal o eval).
+      - name: corrida_id
+        description: Id de la corrida de evals. Nulo en otros orígenes y en las primeras corridas, que no lo guardaban.
       - name: tools
         description: Nombres de las tools que se llamaron, en orden y con repetidas.
       - name: tokens_entrada

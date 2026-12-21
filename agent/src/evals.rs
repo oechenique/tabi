@@ -80,8 +80,7 @@ pub async fn correr(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) ->
     let corrida = marca(chrono::Utc::now());
     let mut resultados = Vec::new();
     for caso in casos {
-        let session_id = format!("eval-{corrida}-{}", caso.id);
-        let (chequeos, tokens) = correr_caso(agente, &caso, &session_id, max_tool_calls).await;
+        let (chequeos, tokens) = correr_caso(agente, &caso, &corrida, max_tool_calls).await;
         resultados.push((caso.id, chequeos, tokens));
     }
 
@@ -151,23 +150,25 @@ fn leer(texto: &str, max_caracteres: u64) -> Resultado<Vec<Caso>> {
 async fn correr_caso(
     agente: &Agent,
     caso: &Caso,
-    session_id: &str,
+    corrida_id: &str,
     max_tool_calls: u64,
 ) -> (Vec<Chequeo>, (u64, u64)) {
+    let session_id = format!("eval-{corrida_id}-{}", caso.id);
     let mut sesion = Sesion::default();
     let mut corrida = Corrida::default();
     let mut ultimo = None;
     for mensaje in &caso.mensajes {
         let inicio = Instant::now();
-        let (respuesta, registro) = turno(
+        let (respuesta, mut registro) = turno(
             agente,
             &mut sesion,
             mensaje,
             max_tool_calls,
             Origen::Eval,
-            session_id,
+            &session_id,
         )
         .await;
+        registro.corrida_id = Some(corrida_id.into());
         corrida.tools_ultimo = registro.tools.len();
         corrida.tools.extend(registro.tools.iter().cloned());
         if let Some(anterior) = ultimo.replace(registro) {

@@ -299,6 +299,7 @@ async fn turno(
         timestamp: inicio.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         session_id: session_id.into(),
         origen,
+        corrida_id: None,
         tools,
         tokens_entrada: ok.and_then(|r| r.tokens_entrada),
         tokens_salida: ok.and_then(|r| r.tokens_salida),

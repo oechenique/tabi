@@ -27,6 +27,8 @@ pub struct Turno {
     pub timestamp: String,
     pub session_id: String,
     pub origen: Origen,
+    /// Identifica la corrida de evals. Nulo en los demás orígenes.
+    pub corrida_id: Option<String>,
     pub tools: Vec<String>,
     pub tokens_entrada: Option<u64>,
     pub tokens_salida: Option<u64>,

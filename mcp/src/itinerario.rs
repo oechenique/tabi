@@ -148,6 +148,7 @@ pub struct Armar {
 #[schemars(inline)]
 pub enum Evento {
     CancelarDia,
+    QuitarParada,
     QuitarSpot,
     SumarObra,
 }
@@ -156,12 +157,17 @@ pub enum Evento {
 pub struct Replanificar {
     /// Id del itinerario. Se parte de su última versión.
     itinerario_id: i64,
-    /// Qué cambia. sumar_obra agrega un día al final para esa obra.
+    /// Qué cambia. quitar_parada saca una parada con todas sus escenas; quitar_spot, una sola
+    /// escena. sumar_obra agrega un día al final para esa obra.
     evento: Evento,
-    /// Número de día. Solo para cancelar_dia.
+    /// Número de día. Para cancelar_dia y quitar_parada.
     #[serde(default)]
     #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
     dia: Option<i64>,
+    /// Número de parada dentro del día, desde 1. Solo para quitar_parada.
+    #[serde(default)]
+    #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
+    parada: Option<i64>,
     /// Id del spot. Solo para quitar_spot.
     #[serde(default)]
     #[schemars(with = "String", skip_serializing_if = "Option::is_none")]
@@ -351,6 +357,23 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
                 return Err(format!("el itinerario no tiene día {numero}").into());
             }
             json!({"evento": "cancelar_dia", "dia": numero})
+        }
+        Evento::QuitarParada => {
+            let numero = p.dia.ok_or("quitar_parada necesita dia")?;
+            let parada = p.parada.ok_or("quitar_parada necesita parada")?;
+            let dia = dias
+                .iter_mut()
+                .find(|d| d.numero == numero)
+                .ok_or_else(|| format!("el itinerario no tiene día {numero}"))?;
+            let indice = usize::try_from(parada)
+                .ok()
+                .and_then(|n| n.checked_sub(1))
+                .filter(|i| *i < dia.paradas.len())
+                .ok_or_else(|| format!("el día {numero} no tiene parada {parada}"))?;
+            dia.paradas.remove(indice);
+            recalcular_tramos(&mut dia.paradas, &Traslados::leer()?);
+            dias.retain(|d| !d.paradas.is_empty());
+            json!({"evento": "quitar_parada", "dia": numero, "parada": parada})
         }
         Evento::QuitarSpot => {
             let spot_id = p.spot_id.as_deref().ok_or("quitar_spot necesita spot_id")?;

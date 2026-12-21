@@ -4,6 +4,11 @@ select
     regexp_extract(archivo_origen, '([^/\\]+)\.json$', 1) as turno_id,
     session_id,
     origen,
+    -- Las primeras corridas no guardaban corrida_id, pero está en el session_id.
+    coalesce(
+        corrida_id,
+        case when origen = 'eval' then regexp_extract(session_id, '^eval-(\d{8}T\d{6}Z)-', 1) end
+    ) as corrida_id,
     "timestamp"::timestamp as fecha_hora,
     "timestamp"::timestamp::date as fecha,
     tools,
