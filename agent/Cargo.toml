@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 axum = "0.8.9"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 dotenvy = "0.15"
 rig = { version = "0.47.2", default-features = false, features = ["agent", "reqwest", "rmcp", "rustls"] }
 rmcp = { version = "3.16.0", default-features = false, features = ["client", "transport-child-process"] }

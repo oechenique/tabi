@@ -17,11 +17,12 @@
   <header class="vineta cabecera">
     <div class="dentro">
       <svg class="logo" viewBox="0 0 120 50" aria-hidden="true">
+        <circle class="sol" cx="43" cy="24" r="21"/>
         <path d="M0 50 36 14h14l36 36z"/>
         <path class="nieve" d="m36 14-9 10 6-2 4 5 6-6 6 6 4-5 6 2-9-10z"/>
         <path d="M80 14q18 5 36 0v5H80zm4 9h28v4H84zm4 0h4v27h-4zm16 0h4v27h-4z"/>
       </svg>
-      <span class="marca">tabi <span lang="ja">旅</span></span>
+      <span class="marca" role="img" aria-label="tabi 旅">tab<span class="i">ı</span> <span lang="ja">旅</span></span>
     </div>
   </header>
 
@@ -77,5 +78,36 @@
       </section>
     </div>
   </main>
+
+  <section class="franja" aria-label="Qué hace Tabi">
+    <div class="vineta">
+      <div class="dentro">
+        <p class="narrador">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2" fill="currentColor"/><path d="m8 22 3-7-1-6 3-1 2 4 4 1M10 9l-3 2v4m4-1 4 3 1 5"/></svg>
+          Itinerarios por zona para caminar menos
+        </p>
+      </div>
+    </div>
+    <div class="vineta">
+      <div class="dentro">
+        <p class="narrador">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 0 1 15-3m1-5v6h-6m6 6a8.5 8.5 0 0 1-15 3m-1 5v-6h6"/></svg>
+          Replanifica si cancelás algo
+        </p>
+      </div>
+    </div>
+    <div class="vineta">
+      <div class="dentro">
+        <p class="narrador">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c3 2 5 3 9 3 0 8-2 13-9 17C5 18 3 13 3 5c4 0 6-1 9-3zM8 12l3 3 5-6"/></svg>
+          Etiqueta y seguridad
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <a href="https://github.com/oechenique/tabi#fuentes-de-datos-y-atribuci%C3%B3n">Hecho con datos abiertos</a>
+  </footer>
 </body>
 </html>

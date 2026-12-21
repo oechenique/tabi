@@ -9,16 +9,29 @@ const campo = $("mensaje");
 const enviar = document.querySelector(".enviar");
 const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/* ---------- Lo que sobrevive a una recarga ---------- */
+
+/* sessionStorage puede estar bloqueado o lleno: en ese caso todo sigue, sin guardar. */
+function leer(clave) {
+  try {
+    return JSON.parse(sessionStorage.getItem(`tabi_${clave}`));
+  } catch {
+    return null;
+  }
+}
+
+function guardar(clave, valor) {
+  try {
+    sessionStorage.setItem(`tabi_${clave}`, JSON.stringify(valor));
+  } catch (error) {
+    console.warn("No se pudo guardar en sessionStorage:", error);
+  }
+}
+
 /* ---------- API ---------- */
 
-function sesion() {
-  let id = sessionStorage.getItem("tabi_session_id");
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem("tabi_session_id", id);
-  }
-  return id;
-}
+const sesion = leer("session_id") ?? crypto.randomUUID();
+guardar("session_id", sesion);
 
 async function pedir(ruta, opciones) {
   let respuesta;
@@ -150,6 +163,20 @@ function decir(elemento) {
   return elemento;
 }
 
+const ELEMENTOS = {
+  usuario: (texto) => crear("div", "usuario", texto),
+  agente: (texto) => globoDentado("agente", markdown(texto), 14, 22),
+  creditos: (texto) => crear("div", "creditos", texto),
+};
+const historial = [];
+
+/** Crea un mensaje y lo suma al historial guardado. */
+function anotar(tipo, texto) {
+  historial.push({ tipo, texto });
+  guardar("historial", historial);
+  return ELEMENTOS[tipo](texto);
+}
+
 /* ---------- Mapa ---------- */
 
 const mapa = new maplibregl.Map({
@@ -222,6 +249,7 @@ function textoClima(clima) {
 }
 
 function mostrarDia(features, dia) {
+  guardar("mapa", { features, viaje: true, dia });
   for (const boton of $("pestanas").children) {
     boton.setAttribute("aria-pressed", String(boton.dataset.dia === String(dia ?? "")));
   }
@@ -246,7 +274,7 @@ function mostrarDia(features, dia) {
   $("tira").hidden = false;
 }
 
-function mostrarViaje(features) {
+function mostrarViaje(features, elegido = null) {
   const dias = [...new Set(features.map((f) => f.properties.dia))];
   $("pestanas").replaceChildren(
     ...[null, ...dias].map((dia) => {
@@ -258,13 +286,14 @@ function mostrarViaje(features) {
     }),
   );
   $("pestanas").hidden = false;
-  mostrarDia(features, null);
+  mostrarDia(features, elegido);
 }
 
 async function actualizarMapa({ features }) {
   if (features.length === 0) return;
   $("pestanas").hidden = true;
   $("tira").hidden = true;
+  guardar("mapa", { features, viaje: false });
   pintar(features);
   const ultima = features.findLast((f) => f.properties.itinerario_id != null)?.properties;
   if (ultima) {
@@ -298,17 +327,17 @@ $("formulario").addEventListener("submit", async (evento) => {
   if (!mensaje || enviar.disabled) return;
   enviar.disabled = true;
   campo.value = "";
-  decir(crear("div", "usuario", mensaje));
+  decir(anotar("usuario", mensaje));
   const pensando = decir(crear("p", "narrador pensando", "Tabi está pensando"));
   try {
     const datos = await pedir("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: sesion(), mensaje, ritmo: ritmoElegido() }),
+      body: JSON.stringify({ session_id: sesion, mensaje, ritmo: ritmoElegido() }),
     });
     pensando.remove();
-    decir(globoDentado("agente", markdown(datos.respuesta), 14, 22));
-    if (datos.creditos) mensajes.append(crear("div", "creditos", datos.creditos));
+    decir(anotar("agente", datos.respuesta));
+    if (datos.creditos) mensajes.append(anotar("creditos", datos.creditos));
     await actualizarMapa(datos.geojson);
   } catch (error) {
     pensando.remove();
@@ -319,3 +348,12 @@ $("formulario").addEventListener("submit", async (evento) => {
     enviar.disabled = false;
   }
 });
+
+/* ---------- Restaurar al recargar ---------- */
+
+for (const { tipo, texto } of leer("historial") ?? []) mensajes.append(anotar(tipo, texto));
+mensajes.scrollTop = mensajes.scrollHeight;
+
+const guardado = leer("mapa");
+if (guardado?.viaje) mostrarViaje(guardado.features, guardado.dia);
+else if (guardado) pintar(guardado.features);

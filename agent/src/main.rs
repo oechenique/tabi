@@ -258,6 +258,10 @@ async fn preguntar(
     pregunta: &str,
     max_tool_calls: u64,
 ) -> Resultado<Respuesta> {
+    // Va en cada turno, y no en el prompt, porque la API puede quedar levantada varios días.
+    let hoy = chrono::Local::now().format("%Y-%m-%d");
+    let pregunta =
+        format!("{pregunta}\n\n(Hoy es {hoy}. Usalo para resolver fechas como \"mañana\".)");
     let respuesta = agente
         .prompt(pregunta)
         .history(sesion.historial.iter().cloned())
