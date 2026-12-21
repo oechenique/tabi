@@ -46,6 +46,25 @@ struct Abierta {
 struct Pedido {
     session_id: String,
     mensaje: String,
+    ritmo: Option<Ritmo>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Ritmo {
+    Tranqui,
+    Normal,
+    Intenso,
+}
+
+impl Ritmo {
+    fn nombre(self) -> &'static str {
+        match self {
+            Self::Tranqui => "tranqui",
+            Self::Normal => "normal",
+            Self::Intenso => "intenso",
+        }
+    }
 }
 
 struct Falla(StatusCode, String);
@@ -121,9 +140,17 @@ async fn chat(
         )));
     }
 
+    let pregunta = match pedido.ritmo {
+        Some(ritmo) => format!(
+            "{mensaje}\n\n(Ritmo elegido en la interfaz: {}. Usalo si hay que armar un itinerario nuevo y el mensaje no pide otro.)",
+            ritmo.nombre()
+        ),
+        None => mensaje.to_string(),
+    };
+
     let sesion = api.sesion(&pedido.session_id)?;
     let mut sesion = sesion.lock().await;
-    let respuesta = preguntar(&api.agente, &mut sesion, mensaje, api.max_tool_calls)
+    let respuesta = preguntar(&api.agente, &mut sesion, &pregunta, api.max_tool_calls)
         .await
         .map_err(|e| {
             eprintln!("ERROR en /api/chat: {e}");

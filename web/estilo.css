@@ -1,0 +1,293 @@
+:root {
+  --tinta: #1a1a1a;
+  --papel: #f7f3ea;
+  --trama: #8c8c8c;
+  /* Solo para el botón principal, el pin imperdible y la pestaña activa. Ni el blanco (4,15:1)
+     ni la tinta (4,20:1) llegan a 4,5:1 encima: el texto va en negrita y de 19px o más. */
+  --bermellon: #e4402a;
+  --medianil: #fff;
+
+  --titulos: "Dela Gothic One", sans-serif;
+  --interfaz: "M PLUS Rounded 1c", sans-serif;
+
+  --borde: 4px;
+  --hueco: 10px;
+  --puntos: radial-gradient(circle, var(--trama) 1.1px, transparent 1.5px);
+  --velocidad: repeating-conic-gradient(var(--tinta) 0 0.35deg, transparent 0.5deg 2.3deg, var(--tinta) 2.4deg 2.6deg, transparent 2.8deg 5deg);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  padding: var(--hueco);
+  background: var(--medianil);
+  color: var(--tinta);
+  font: 500 16px/1.5 var(--interfaz);
+}
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--tinta); outline-offset: 3px; }
+
+/* Viñetas: el borde es el fondo negro que asoma alrededor de .dentro. El mismo recorte en
+   las dos capas permite bordes inclinados de grosor parejo. */
+.vineta {
+  --recorte: none;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--borde);
+  background: var(--tinta);
+  clip-path: var(--recorte);
+}
+.vineta > .dentro {
+  position: relative;
+  height: 100%;
+  background: var(--papel);
+  clip-path: var(--recorte);
+}
+
+.cabecera { margin-bottom: var(--hueco); }
+.cabecera > .dentro { display: flex; align-items: center; gap: 14px; padding: 6px 24px 0; }
+.logo { fill: var(--tinta); width: 110px; align-self: flex-end; display: block; }
+.logo .nieve { fill: var(--papel); }
+.marca { font: 34px/1.4 var(--titulos); }
+
+main {
+  display: grid;
+  gap: var(--hueco);
+  grid-template: "hero chat" minmax(320px, 1fr) "hero redactar" auto "hero mapa" 340px "tira tira" auto / 1.3fr 1fr;
+  min-height: calc(100vh - 100px);
+}
+.hero { grid-area: hero; }
+.chat { grid-area: chat; --recorte: polygon(0 0, 100% 0, 100% calc(100% - 22px), 0 100%); }
+.redactar { grid-area: redactar; margin-top: -22px; --recorte: polygon(0 22px, 100% 0, 100% 100%, 0 100%); }
+.mapa { grid-area: mapa; }
+.tira { grid-area: tira; }
+
+/* Hero */
+.hero > .dentro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 26px;
+  /* El texto ocupa el tercio izquierdo de la ilustración, que es la parte clara. */
+  padding: 20px 20px 56px 32px;
+}
+.hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: left; }
+.hero .dentro > :not(picture) { position: relative; }
+.onomatopeya {
+  font: 170px/1 var(--titulos);
+  letter-spacing: -0.12em;
+  transform: rotate(-8deg) skewX(-8deg);
+  -webkit-text-stroke: 14px var(--papel);
+  paint-order: stroke fill;
+}
+h1 {
+  max-width: 11em;
+  margin: 0;
+  font: clamp(28px, 2.6vw, 40px)/1.25 var(--titulos);
+  transform: skewX(-6deg);
+  -webkit-text-stroke: 10px var(--papel);
+  paint-order: stroke fill;
+  text-wrap: balance;
+}
+.principal {
+  padding: 14px 36px;
+  border: 3px solid var(--tinta);
+  border-radius: 999px;
+  background: var(--bermellon);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 800;
+}
+.principal:hover { transform: translateY(-2px); }
+
+/* Chat */
+.chat > .dentro {
+  position: absolute;
+  inset: var(--borde);
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  padding: 20px;
+  background: var(--puntos) 0 0 / 7px 7px var(--papel);
+}
+.chat > .dentro > * { flex: none; }
+.narrador {
+  align-self: center;
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 18px;
+  border: 3px solid var(--tinta);
+  background: var(--papel);
+  font-weight: 700;
+}
+.pensando::after { content: "…"; animation: puntos 1.2s steps(1) infinite; }
+@keyframes puntos { 0% { content: "."; } 33% { content: ".."; } 66% { content: "…"; } }
+
+.usuario {
+  position: relative;
+  align-self: flex-end;
+  max-width: 85%;
+  margin-bottom: 10px;
+  padding: 12px 24px;
+  border: 3px solid var(--tinta);
+  border-radius: 32px;
+  background: var(--papel);
+  overflow-wrap: anywhere;
+}
+.usuario::before, .usuario::after { content: ""; position: absolute; }
+.usuario::before { right: 28px; bottom: -18px; border: solid transparent; border-width: 18px 0 0 22px; border-top-color: var(--tinta); }
+.usuario::after { right: 31px; bottom: -10px; border: solid transparent; border-width: 12px 0 0 15px; border-top-color: var(--papel); }
+
+/* Globos dentados: app.js dibuja el contorno según el tamaño del texto. */
+.dentado { position: relative; }
+.dentado > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dentado > svg path { fill: var(--papel); stroke: var(--tinta); stroke-width: 3; stroke-linejoin: miter; }
+.dentado > .texto { position: relative; }
+
+.agente { align-self: stretch; padding: 30px 34px; overflow-wrap: anywhere; }
+.agente .texto > :first-child { margin-top: 0; }
+.agente .texto > :last-child { margin-bottom: 0; }
+.agente h3 { margin: 14px 0 6px; font-size: 18px; font-weight: 800; }
+.agente p, .agente ul, .agente ol { margin: 8px 0; }
+.agente ul, .agente ol { padding-left: 24px; }
+.agente hr { border: 0; border-top: 2px solid var(--tinta); }
+
+.creditos {
+  margin: -8px 8px 0;
+  padding: 8px 12px;
+  border: 2px solid var(--tinta);
+  background: var(--papel);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.grito { padding: 34px 40px; font-weight: 800; text-align: center; }
+
+/* Redacción */
+.redactar > .dentro { padding: 28px 16px 12px; }
+.ritmos { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 14px; font-weight: 700; }
+.ritmos button { padding: 4px 14px; border: 2px solid var(--tinta); border-radius: 999px; background: var(--papel); }
+.ritmos button[aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
+.linea { display: flex; gap: 10px; }
+.linea input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 20px;
+  border: 3px solid var(--tinta);
+  border-radius: 999px;
+  background: var(--papel);
+}
+.linea input::placeholder { color: var(--tinta); opacity: 0.75; }
+.enviar { flex: none; width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--tinta); }
+.enviar svg { width: 26px; fill: var(--papel); vertical-align: middle; }
+.enviar:disabled { opacity: 0.45; cursor: default; }
+
+/* Mapa */
+#mapa { position: absolute; inset: 0; font-family: var(--interfaz); }
+#mapa .maplibregl-canvas { filter: grayscale(1); }
+.trama-mapa {
+  position: absolute;
+  inset: 0;
+  background: var(--puntos) 0 0 / 5px 5px;
+  opacity: 0.45;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.pestanas {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  border: 3px solid var(--tinta);
+  border-radius: 999px;
+  background: var(--papel);
+}
+.pestanas button {
+  flex: none;
+  padding: 4px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 19px;
+  font-weight: 800;
+}
+.pestanas button[aria-pressed="true"] { background: var(--bermellon); color: #fff; }
+.pestanas button:focus-visible { outline-offset: -5px; }
+
+.pin { width: 34px; height: 44px; }
+.pin svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pin path { fill: var(--tinta); stroke: var(--papel); stroke-width: 2; }
+.pin span { position: absolute; inset: 5px 0 auto; color: var(--papel); font-weight: 800; line-height: 24px; text-align: center; }
+.pin.imperdible { z-index: 1; width: 46px; height: 60px; }
+.pin.imperdible path { fill: var(--bermellon); stroke: var(--tinta); }
+.pin.imperdible .estrella { fill: #fff; stroke: none; }
+.pin.imperdible span {
+  inset: 8px auto auto 42px;
+  width: 28px;
+  border: 2px solid var(--tinta);
+  border-radius: 50%;
+  background: var(--papel);
+  color: var(--tinta);
+}
+
+/* Clima y avisos */
+.tira { display: grid; grid-template-columns: 1fr 1fr; gap: var(--hueco); }
+.tira .dentro { display: grid; place-items: center; gap: 12px; padding: 20px 48px; }
+.clima { --recorte: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%); }
+.clima > .dentro { background: var(--puntos) 0 0 / 5px 5px var(--papel); }
+.aviso { --recorte: polygon(40px 0, 100% 0, 100% 100%, 0 100%); margin-left: -40px; }
+.aviso > .dentro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--velocidad);
+  mask-image: radial-gradient(ellipse at center, transparent 40%, #000 80%);
+}
+.tira.sin-avisos { grid-template-columns: 1fr; }
+.tira.sin-avisos .clima { --recorte: none; }
+#clima p { margin: 0; }
+
+@media (max-width: 860px) {
+  body { padding: 6px; }
+  .marca { font-size: 26px; }
+  .logo { width: 84px; }
+  main { display: flex; flex-direction: column; }
+  .hero { order: 1; --recorte: polygon(0 0, 100% 0, 100% 100%, 0 calc(100% - 20px)); }
+  .hero { aspect-ratio: 941 / 1672; max-height: 85vh; }
+  /* Título en el tercio superior y botón abajo, sobre el cruce. */
+  .hero > .dentro { align-items: center; justify-content: flex-start; gap: 8px; padding: 20px 16px 52px; text-align: center; }
+  .hero img { object-position: center; }
+  .onomatopeya { font-size: 96px; }
+  h1 { font-size: 26px; }
+  .principal { margin-top: auto; }
+  .mapa { order: 2; height: 400px; margin-top: -20px; --recorte: polygon(0 0, 100% 20px, 100% 100%, 0 calc(100% - 20px)); }
+  .pestanas { top: 26px; }
+  /* La atribución del mapa tiene que quedar arriba del borde inclinado. */
+  #mapa .maplibregl-ctrl-bottom-right { bottom: 20px; }
+  .chat { order: 3; margin-top: -20px; scroll-margin-bottom: 140px; --recorte: polygon(0 0, 100% 20px, 100% 100%, 0 100%); }
+  .chat > .dentro { position: relative; inset: auto; max-height: 75vh; min-height: 240px; padding: 36px 14px 20px; }
+  .tira { order: 4; margin-top: 0; }
+  .redactar { order: 5; margin-top: 0; --recorte: none; position: sticky; bottom: 0; z-index: 2; }
+  .redactar > .dentro { padding: 12px 16px; }
+  .agente { padding: 26px 24px; }
+  .tira .dentro { padding: 28px 22px 16px; }
+  .clima { --recorte: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+  .aviso { --recorte: polygon(20px 0, 100% 0, 100% 100%, 0 100%); margin-left: -20px; }
+  .tira .narrador { padding: 8px 10px; font-size: 14px; }
+  .grito { padding: 24px 22px; font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pensando::after { animation: none; }
+}

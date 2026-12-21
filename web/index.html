@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabi 旅 · Tu viaje por Japón, viñeta por viñeta</title>
+  <meta name="description" content="Planeá un viaje a Japón por las locaciones reales de tus animes.">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="vineta cabecera">
+    <div class="dentro">
+      <svg class="logo" viewBox="0 0 120 50" aria-hidden="true">
+        <path d="M0 50 36 14h14l36 36z"/>
+        <path class="nieve" d="m36 14-9 10 6-2 4 5 6-6 6 6 4-5 6 2-9-10z"/>
+        <path d="M80 14q18 5 36 0v5H80zm4 9h28v4H84zm4 0h4v27h-4zm16 0h4v27h-4z"/>
+      </svg>
+      <span class="marca">tabi <span lang="ja">旅</span></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="vineta hero" aria-labelledby="titulo">
+      <div class="dentro">
+        <picture>
+          <source media="(max-width: 860px)" srcset="assets/hero-mobile.webp" width="941" height="1672">
+          <img src="assets/hero.webp" alt="" width="1672" height="941" fetchpriority="high">
+        </picture>
+        <span class="onomatopeya" lang="ja" aria-hidden="true">ドン</span>
+        <h1 id="titulo">Tu viaje por Japón, viñeta por viñeta</h1>
+        <button type="button" class="principal" id="planear">Planear mi viaje <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+
+    <section class="vineta chat" aria-label="Chat con Tabi">
+      <div class="dentro" id="mensajes" role="log" tabindex="0">
+        <p class="narrador" id="bienvenida">Contale a Tabi qué anime te gusta y cuántos días tenés.</p>
+      </div>
+    </section>
+
+    <form class="vineta redactar" id="formulario">
+      <div class="dentro">
+        <div class="ritmos" role="group" aria-label="Ritmo del viaje (opcional)">
+          <span aria-hidden="true">Ritmo</span>
+          <button type="button" data-ritmo="tranqui" aria-pressed="false">Tranqui</button>
+          <button type="button" data-ritmo="normal" aria-pressed="false">Normal</button>
+          <button type="button" data-ritmo="intenso" aria-pressed="false">Intenso</button>
+        </div>
+        <div class="linea">
+          <input id="mensaje" type="text" autocomplete="off" required aria-label="Mensaje para Tabi" placeholder="Escribí tu mensaje…">
+          <button type="submit" class="enviar" aria-label="Enviar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 1 11l7 3 9-8-7 9v7l4-5 5 3z"/></svg>
+          </button>
+        </div>
+      </div>
+    </form>
+
+    <section class="vineta mapa" aria-label="Mapa del viaje">
+      <div class="dentro">
+        <div id="mapa"></div>
+        <div class="pestanas" id="pestanas" role="group" aria-label="Días del viaje" hidden></div>
+      </div>
+    </section>
+
+    <div class="tira" id="tira" hidden>
+      <section class="vineta clima" aria-label="Clima">
+        <div class="dentro"><div class="narrador" id="clima"></div></div>
+      </section>
+      <section class="vineta aviso" id="aviso" aria-label="Avisos">
+        <div class="dentro" id="gritos"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
