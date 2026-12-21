@@ -137,3 +137,85 @@ models:
         description: Celda H3 de resolución 5 que contiene la zona. El pronóstico es el de su centroide, así que las zonas de una misma celda comparten valores.
       - name: fecha_carga
         description: Fecha y hora UTC en que se bajó el pronóstico. Sirve para avisar si está viejo.
+
+  - name: gold_etiqueta
+    description: Reglas de etiqueta por tipo de lugar, una fila por regla. Usar para contar qué hacer y qué no antes de visitar un lugar. Si es_ejemplo es verdadero, la regla es de muestra y hay que aclararlo.
+    columns:
+      - name: regla_id
+        description: Id de la regla. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: tipo_lugar
+        description: Tipo de lugar al que aplica, por ejemplo zona_residencial, santuario_templo o tren.
+        data_tests: [not_null]
+      - name: tipo_regla
+        description: Si es algo para hacer o para no hacer.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['hacer', 'no_hacer']
+      - name: regla
+        description: Texto de la regla.
+        data_tests: [not_null]
+      - name: fuente
+        description: De dónde sale la regla. Citarla al mostrarla.
+        data_tests: [not_null]
+      - name: fecha_relevamiento
+        description: Fecha en que se relevó, como texto. Nulo significa sin dato.
+      - name: es_ejemplo
+        description: Verdadero si la fila es de muestra y no un dato relevado.
+        data_tests: [not_null]
+
+  - name: gold_seguridad
+    description: Consejos para evitar estafas y de seguridad del viajero, una fila por consejo. La clave es categoria + consejo_id. Si es_ejemplo es verdadero, el consejo es de muestra y hay que aclararlo.
+    columns:
+      - name: categoria
+        description: estafas (seed anti_estafa) o seguridad (seed seguridad_viajero, incluye emergencias). Clave junto con consejo_id.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['estafas', 'seguridad']
+      - name: consejo_id
+        description: Id del consejo dentro de su categoría. Clave junto con categoria.
+        data_tests: [not_null]
+      - name: tema
+        description: Situación o tema del consejo.
+        data_tests: [not_null]
+      - name: recomendacion
+        description: Qué se recomienda hacer.
+        data_tests: [not_null]
+      - name: fuente
+        description: De dónde sale el consejo. Citarla al mostrarlo.
+        data_tests: [not_null]
+      - name: fecha_relevamiento
+        description: Fecha en que se relevó, como texto. Nulo significa sin dato.
+      - name: es_ejemplo
+        description: Verdadero si la fila es de muestra y no un dato relevado.
+        data_tests: [not_null]
+
+  - name: gold_agente_metricas
+    description: Métricas de uso del propio agente, una fila por día UTC y origen. Son de observabilidad interna, no datos de viaje.
+    columns:
+      - name: fecha
+        description: Día UTC. Clave junto con origen.
+        data_tests: [not_null]
+      - name: origen
+        description: De dónde vinieron los turnos (api, terminal o eval). Clave junto con fecha.
+        data_tests: [not_null]
+      - name: turnos
+        description: Cantidad de turnos.
+        data_tests: [not_null]
+      - name: tokens_entrada_promedio
+        description: Promedio de tokens de entrada por turno, sin contar los turnos sin dato.
+      - name: tokens_salida_promedio
+        description: Promedio de tokens de salida por turno, sin contar los turnos sin dato.
+      - name: tokens_promedio
+        description: Promedio de tokens de entrada más salida por turno, sin contar los turnos sin dato.
+      - name: latencia_promedio_ms
+        description: Promedio de milisegundos por turno.
+        data_tests: [not_null]
+      - name: evals
+        description: Cantidad de evals terminadas. 0 si el origen no es eval.
+      - name: evals_aprobadas_pct
+        description: Porcentaje de evals que pasaron todos sus chequeos, de 0 a 100. Nulo si no hubo evals.

@@ -1,10 +1,13 @@
 //! Tabi · agente (rig + OpenRouter) con las tools del servidor MCP, por terminal o por API web.
 //! Se corre desde la raíz del repo: `cargo build -p mcp && cargo run -p agent`.
 //! Con el subcomando `serve` levanta la API: `cargo run -p agent -- serve`.
+//! Con `eval` corre las evals: `cargo run -p agent -- eval`.
 
 mod api;
 mod content;
+mod evals;
 mod geojson;
+mod registro;
 
 use std::{
     collections::BTreeMap,
@@ -13,9 +16,11 @@ use std::{
     fs,
     io::{self, Write},
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{Arc, Mutex, PoisonError},
+    time::Instant,
 };
 
+use registro::{Origen, Turno};
 use rig::{
     agent::{
         hook::{DispatchAction, DispatchEvent},
@@ -43,6 +48,7 @@ use tokio::process::Command;
 const PROMPT: &str = "prompts/system.md";
 const SALIR: &str = "/salir";
 const SERVE: &str = "serve";
+const EVAL: &str = "eval";
 /// Elementos de cada lista que se guardan en el historial.
 const ELEMENTOS_HISTORIAL: usize = 3;
 
@@ -95,20 +101,23 @@ struct Respuesta {
 /// Muestra en gris cada tool que llama el agente y corta las que pasan el tope.
 /// Se crea uno por pregunta.
 struct ControlTools {
-    llamadas: AtomicU64,
+    /// Nombres de las tools llamadas, en orden. No incluye las que se cortaron.
+    llamadas: Arc<Mutex<Vec<String>>>,
     tope: u64,
 }
 
 impl AgentHook for ControlTools {
     async fn on_dispatch(&self, _ctx: &HookContext, evento: DispatchEvent<'_>) -> DispatchAction {
         if let Some(tool) = evento.tool_name() {
-            if self.llamadas.fetch_add(1, Ordering::Relaxed) >= self.tope {
+            let mut llamadas = self.llamadas.lock().unwrap_or_else(PoisonError::into_inner);
+            if llamadas.len() as u64 >= self.tope {
                 gris(&format!("[tool] {tool} no se llamó: tope de {}", self.tope));
                 return DispatchAction::Deny(ErrorReport::new(
                     ErrorKind::Denied,
                     "Tope de llamadas a tools alcanzado: respondé con los datos que ya tenés.",
                 ));
             }
+            llamadas.push(tool.to_string());
             gris(&format!(
                 "[tool] {tool} {}",
                 evento.tool_args().unwrap_or_default()
@@ -121,10 +130,11 @@ impl AgentHook for ControlTools {
 #[tokio::main]
 async fn main() -> Resultado<()> {
     let argumentos: Vec<String> = env::args().skip(1).collect();
-    let servir = match argumentos.as_slice() {
-        [] => false,
-        [uno] if uno == SERVE => true,
-        _ => return Err(format!("uso: agent [{SERVE}]").into()),
+    let modo = match argumentos.as_slice() {
+        [] => Origen::Terminal,
+        [uno] if uno == SERVE => Origen::Api,
+        [uno] if uno == EVAL => Origen::Eval,
+        _ => return Err(format!("uso: agent [{SERVE} | {EVAL}]").into()),
     };
     match dotenvy::dotenv() {
         Err(e) if !e.not_found() => return Err(format!("no se pudo leer .env: {e}").into()),
@@ -157,11 +167,14 @@ async fn main() -> Resultado<()> {
         .build();
 
     gris(&format!("modelo: {modelo} · prompt: {}", ruta.display()));
-    if servir {
-        return api::servir(agente, mcp, max_tool_calls, max_caracteres).await;
+    match modo {
+        Origen::Api => api::servir(agente, mcp, max_tool_calls, max_caracteres).await,
+        Origen::Eval => evals::correr(&agente, max_tool_calls, max_caracteres).await,
+        Origen::Terminal => {
+            println!("Tabi · escribí tu pregunta, o {SALIR} para terminar.");
+            chat(&agente, max_tool_calls, max_caracteres).await
+        }
     }
-    println!("Tabi · escribí tu pregunta, o {SALIR} para terminar.");
-    chat(&agente, max_tool_calls, max_caracteres).await
 }
 
 /// Lee una variable de entorno. Si falta o está vacía, avisa y devuelve `None`.
@@ -224,6 +237,7 @@ fn ruta_servidor() -> io::Result<PathBuf> {
 
 async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resultado<()> {
     let mut sesion = Sesion::default();
+    let session_id = format!("terminal-{}", registro::marca(chrono::Utc::now()));
     loop {
         print!("\nvos> ");
         io::stdout().flush()?;
@@ -237,26 +251,71 @@ async fn chat(agente: &Agent, max_tool_calls: u64, max_caracteres: u64) -> Resul
             pregunta if pregunta.chars().count() as u64 > max_caracteres => {
                 eprintln!("\nEl mensaje pasa los {max_caracteres} caracteres: acortalo.");
             }
-            pregunta => match preguntar(agente, &mut sesion, pregunta, max_tool_calls).await {
-                Ok(respuesta) => {
-                    println!("\ntabi> {}", respuesta.texto);
-                    if let Some(creditos) = &respuesta.creditos {
-                        println!("\n{creditos}");
+            pregunta => {
+                let (respuesta, registro) = turno(
+                    agente,
+                    &mut sesion,
+                    pregunta,
+                    max_tool_calls,
+                    Origen::Terminal,
+                    &session_id,
+                )
+                .await;
+                registro.guardar();
+                match respuesta {
+                    Ok(respuesta) => {
+                        println!("\ntabi> {}", respuesta.texto);
+                        if let Some(creditos) = &respuesta.creditos {
+                            println!("\n{creditos}");
+                        }
+                        respuesta.mostrar_tokens();
                     }
-                    respuesta.mostrar_tokens();
+                    Err(e) => eprintln!("\nERROR: {e}"),
                 }
-                Err(e) => eprintln!("\nERROR: {e}"),
-            },
+            }
         }
     }
 }
 
-/// Un turno de la conversación, igual para la terminal y la API. Si falla, la sesión no cambia.
+/// Un turno de la conversación, igual para la terminal, la API y las evals. Devuelve también
+/// su registro, sin guardar: las evals le suman los chequeos.
+async fn turno(
+    agente: &Agent,
+    sesion: &mut Sesion,
+    pregunta: &str,
+    max_tool_calls: u64,
+    origen: Origen,
+    session_id: &str,
+) -> (Resultado<Respuesta>, Turno) {
+    let (inicio, reloj) = (chrono::Utc::now(), Instant::now());
+    let llamadas = Arc::default();
+    let respuesta = preguntar(agente, sesion, pregunta, max_tool_calls, &llamadas).await;
+    let tools = llamadas
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let ok = respuesta.as_ref().ok();
+    let registro = Turno {
+        timestamp: inicio.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        session_id: session_id.into(),
+        origen,
+        tools,
+        tokens_entrada: ok.and_then(|r| r.tokens_entrada),
+        tokens_salida: ok.and_then(|r| r.tokens_salida),
+        latencia_ms: reloj.elapsed().as_millis() as u64,
+        error: respuesta.as_ref().err().map(ToString::to_string),
+        chequeos: None,
+    };
+    (respuesta, registro)
+}
+
+/// Si falla, la sesión no cambia.
 async fn preguntar(
     agente: &Agent,
     sesion: &mut Sesion,
     pregunta: &str,
     max_tool_calls: u64,
+    llamadas: &Arc<Mutex<Vec<String>>>,
 ) -> Resultado<Respuesta> {
     // Va en cada turno, y no en el prompt, porque la API puede quedar levantada varios días.
     let hoy = chrono::Local::now().format("%Y-%m-%d");
@@ -266,7 +325,7 @@ async fn preguntar(
         .prompt(pregunta)
         .history(sesion.historial.iter().cloned())
         .add_hook(ControlTools {
-            llamadas: AtomicU64::new(0),
+            llamadas: llamadas.clone(),
             tope: max_tool_calls,
         })
         .await?;

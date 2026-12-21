@@ -52,3 +52,29 @@ models:
         description: Ruta del archivo de Landing; incluye la celda H3 de resolución 5.
       - name: fecha_carga
         description: Fecha y hora de carga en UTC, sacada del nombre del archivo.
+
+  - name: bronze_agente
+    description: Turnos crudos del agente, una fila por archivo de Landing. No incluye el texto de los mensajes.
+    columns:
+      - name: timestamp
+        description: Fecha y hora UTC en que empezó el turno, como texto ISO 8601.
+      - name: session_id
+        description: Id de la conversación.
+      - name: origen
+        description: De dónde vino el turno (api, terminal o eval).
+      - name: tools
+        description: Nombres de las tools que se llamaron, en orden y con repetidas.
+      - name: tokens_entrada
+        description: Tokens de entrada del turno. Nulo si no hay dato.
+      - name: tokens_salida
+        description: Tokens de salida del turno. Nulo si no hay dato.
+      - name: latencia_ms
+        description: Milisegundos que tardó el turno.
+      - name: error
+        description: Error del turno, si no se pudo responder.
+      - name: chequeos
+        description: Resultado de cada chequeo, solo en el último turno de una eval.
+      - name: archivo_origen
+        description: Ruta del archivo de Landing.
+      - name: fecha_carga
+        description: Fecha y hora UTC en que se escribió el archivo, sacada de su nombre.

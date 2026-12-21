@@ -28,6 +28,13 @@ seeds:
         spot_id: varchar
         motivo: varchar
         prioridad: integer
+    # Con la fecha vacía en todas las filas, dbt no puede deducir el tipo.
+    etiqueta:
+      +column_types: {fecha_relevamiento: varchar, es_ejemplo: boolean}
+    anti_estafa:
+      +column_types: {fecha_relevamiento: varchar, es_ejemplo: boolean}
+    seguridad_viajero:
+      +column_types: {fecha_relevamiento: varchar, es_ejemplo: boolean}
 
 # Parámetros de estimación de gold_traslados: son supuestos, no datos medidos.
 vars:

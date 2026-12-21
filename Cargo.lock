@@ -15,6 +15,7 @@ dependencies = [
  "axum",
  "chrono",
  "dotenvy",
+ "regex",
  "rig",
  "rmcp",
  "serde",

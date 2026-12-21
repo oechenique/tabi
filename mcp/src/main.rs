@@ -68,6 +68,23 @@ struct Zona {
     h3_res7: String,
 }
 
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+enum Tema {
+    ZonaResidencial,
+    Santuario,
+    Tren,
+    Estafas,
+    Emergencias,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Consejos {
+    /// Tipo de lugar (zona_residencial, santuario, tren) o tema (estafas, emergencias).
+    tema: Tema,
+}
+
 struct Tabi;
 
 #[tool_router]
@@ -118,6 +135,14 @@ impl Tabi {
     )]
     async fn clima_zona(&self, Parameters(p): Parameters<Zona>) -> CallToolResult {
         responder(clima_zona(&p.h3_res7))
+    }
+
+    #[tool(
+        description = "Devuelve consejos de etiqueta para un tipo de lugar, o de estafas o emergencias. Citar la fuente. Las filas con es_ejemplo en true son de muestra: hay que aclararlo.",
+        annotations(read_only_hint = true)
+    )]
+    async fn consejos(&self, Parameters(p): Parameters<Consejos>) -> CallToolResult {
+        responder(consejos(p.tema))
     }
 
     #[tool(
@@ -332,6 +357,31 @@ fn clima_zona(h3_res7: &str) -> Resultado<Value> {
     }))
 }
 
+fn consejos(tema: Tema) -> Resultado<Value> {
+    const ETIQUETA: &str = "select tipo_regla, regla, fuente, fecha_relevamiento, es_ejemplo
+         from main_gold.gold_etiqueta where tipo_lugar = ? order by regla_id";
+    const SEGURIDAD: &str = "select tema, recomendacion, fuente, fecha_relevamiento, es_ejemplo
+         from main_gold.gold_seguridad where categoria = ? order by consejo_id";
+    let (sql, valor) = match tema {
+        Tema::ZonaResidencial => (ETIQUETA, "zona_residencial"),
+        Tema::Santuario => (ETIQUETA, "santuario_templo"),
+        Tema::Tren => (ETIQUETA, "tren"),
+        Tema::Estafas => (SEGURIDAD, "estafas"),
+        Tema::Emergencias => (SEGURIDAD, "seguridad"),
+    };
+    let consejos = consultar(sql, &[&valor])?;
+    if consejos.is_empty() {
+        return Err("sin dato: no hay consejos cargados para ese tema".into());
+    }
+    let mut salida = json!({"cantidad": consejos.len(), "consejos": consejos});
+    if consejos.iter().any(|c| c["es_ejemplo"] == true) {
+        salida["aclaracion"] =
+            "Las filas con es_ejemplo en true son de ejemplo, no datos relevados: aclararlo al mostrarlas."
+                .into();
+    }
+    Ok(salida)
+}
+
 /// Día con el valor más alto de `campo` (signo 1) o el más bajo (signo -1). Si hay
 /// empate, el primero; si ningún día tiene dato, null.
 fn dia_extremo(pronostico: &[Value], campo: &str, signo: f64) -> Value {
@@ -385,6 +435,7 @@ fn filas(base: &Connection, sql: &str, parametros: &[&dyn ToSql]) -> Resultado<V
 fn a_json(dato: Dato) -> Resultado<Value> {
     Ok(match dato {
         Dato::Null => Value::Null,
+        Dato::Boolean(b) => b.into(),
         Dato::Int(n) => n.into(),
         Dato::BigInt(n) => n.into(),
         Dato::Double(n) => n.into(),

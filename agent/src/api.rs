@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
-use crate::{geojson, limite, preguntar, Resultado, Sesion};
+use crate::{geojson, limite, registro::Origen, turno, Resultado, Sesion};
 
 /// Valores por defecto de lo que se configura en .env.
 const PUERTO: u64 = 3000;
@@ -150,15 +150,23 @@ async fn chat(
 
     let sesion = api.sesion(&pedido.session_id)?;
     let mut sesion = sesion.lock().await;
-    let respuesta = preguntar(&api.agente, &mut sesion, &pregunta, api.max_tool_calls)
-        .await
-        .map_err(|e| {
-            eprintln!("ERROR en /api/chat: {e}");
-            Falla(
-                StatusCode::BAD_GATEWAY,
-                "El agente no pudo responder: el detalle está en la consola del servidor.".into(),
-            )
-        })?;
+    let (respuesta, registro) = turno(
+        &api.agente,
+        &mut sesion,
+        &pregunta,
+        api.max_tool_calls,
+        Origen::Api,
+        &pedido.session_id,
+    )
+    .await;
+    registro.guardar();
+    let respuesta = respuesta.map_err(|e| {
+        eprintln!("ERROR en /api/chat: {e}");
+        Falla(
+            StatusCode::BAD_GATEWAY,
+            "El agente no pudo responder: el detalle está en la consola del servidor.".into(),
+        )
+    })?;
     respuesta.mostrar_tokens();
     Ok(Json(json!({
         "session_id": pedido.session_id,

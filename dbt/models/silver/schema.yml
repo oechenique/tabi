@@ -82,3 +82,44 @@ models:
         description: Probabilidad máxima de precipitación del día, de 0 a 100. Nulo si no hay dato.
       - name: fecha_carga
         description: Fecha y hora UTC de la carga usada, la más reciente de la celda.
+
+  - name: silver_agente_turnos
+    description: Turnos del agente, una fila por mensaje del usuario respondido o fallado.
+    columns:
+      - name: turno_id
+        description: Id del turno, sacado del nombre del archivo. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: session_id
+        description: Id de la conversación. En las evals, incluye la corrida y el caso.
+        data_tests: [not_null]
+      - name: origen
+        description: De dónde vino el turno.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['api', 'terminal', 'eval']
+      - name: fecha_hora
+        description: Fecha y hora UTC en que empezó el turno.
+        data_tests: [not_null]
+      - name: fecha
+        description: Día UTC del turno.
+      - name: tools
+        description: Nombres de las tools que se llamaron, en orden y con repetidas.
+      - name: cantidad_tools
+        description: Cantidad de llamadas a tools.
+      - name: tokens_entrada
+        description: Tokens de entrada. Nulo si no hay dato.
+      - name: tokens_salida
+        description: Tokens de salida. Nulo si no hay dato.
+      - name: latencia_ms
+        description: Milisegundos que tardó el turno.
+        data_tests: [not_null]
+      - name: error
+        description: Error del turno. Nulo si se respondió bien.
+      - name: chequeos
+        description: Resultado de cada chequeo, solo en el último turno de una eval.
+      - name: eval_aprobada
+        description: Verdadero si pasaron todos los chequeos de la eval. Nulo si el turno no cierra una eval.
+      - name: fecha_carga
+        description: Fecha y hora UTC en que se escribió el archivo.
