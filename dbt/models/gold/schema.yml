@@ -232,3 +232,9 @@ models:
         description: Cantidad de evals terminadas. 0 si el origen no es eval.
       - name: evals_aprobadas_pct
         description: Porcentaje de evals que pasaron todos sus chequeos, de 0 a 100. Nulo si no hubo evals.
+      - name: corrida_valida
+        description: Falso si algún turno de la corrida de evals falló por un error 402 o 429 del proveedor del LLM. Esas corridas no se comparan con las demás. Nulo en los demás orígenes.
+        data_tests:
+          - not_null:
+              config:
+                where: "origen = 'eval'"
