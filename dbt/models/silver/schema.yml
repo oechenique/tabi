@@ -20,6 +20,12 @@ models:
         description: Título en inglés.
       - name: titulo_japones
         description: Título original en japonés.
+      - name: sinonimos
+        description: Otros títulos de la obra según AniList, en varios idiomas. Sirven para buscarla.
+      - name: temporada
+        description: Número de temporada, solo si lo dice el título en AniList. Nulo significa sin dato, no que sea la primera.
+      - name: episodios
+        description: Cantidad de episodios según AniList. Nulo si no hay dato.
       - name: anio
         description: Año de estreno.
       - name: estudios
@@ -51,8 +57,13 @@ models:
       - name: longitud
         description: Longitud en grados decimales.
         data_tests: [not_null]
+      - name: en_japon
+        description: Verdadero si las coordenadas caen en un recuadro aproximado de Japón. Los demás no pasan a Gold.
+        data_tests: [not_null]
       - name: episodio
         description: Episodio de la escena, como texto porque a veces no es un número. Nulo si no hay dato.
+      - name: episodio_numero
+        description: Número de episodio, si episodio trae uno posible para la obra. Nulo en openings, endings, películas sin episodio y números imposibles.
       - name: segundo_escena
         description: Segundo del episodio en que aparece la escena. Nulo si no hay dato.
       - name: imagen_url
@@ -157,5 +168,32 @@ models:
         description: Resultado de cada chequeo, solo en el último turno de una eval.
       - name: eval_aprobada
         description: Verdadero si pasaron todos los chequeos de la eval. Nulo si el turno no cierra una eval.
+      - name: fecha_carga
+        description: Fecha y hora UTC en que se escribió el archivo.
+
+  - name: silver_obras_pedidas
+    description: Pedidos de obras que no están cargadas, una fila por título y turno.
+    columns:
+      - name: pedido_id
+        description: Id del pedido, sacado del nombre del archivo. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: session_id
+        description: Id de la conversación.
+        data_tests: [not_null]
+      - name: origen
+        description: De dónde vino el pedido.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['api', 'terminal', 'eval']
+      - name: titulo
+        description: Título que buscó el agente, en minúsculas.
+        data_tests: [not_null]
+      - name: titulo_normalizado
+        description: Título sin mayúsculas, acentos ni signos.
+      - name: fecha_hora
+        description: Fecha y hora UTC del turno.
+        data_tests: [not_null]
       - name: fecha_carga
         description: Fecha y hora UTC en que se escribió el archivo.

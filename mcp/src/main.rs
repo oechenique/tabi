@@ -33,7 +33,7 @@ type Resultado<T> = Result<T, Box<dyn Error>>;
 
 #[derive(Deserialize, JsonSchema)]
 struct BuscarObra {
-    /// Texto a buscar en los títulos en romaji, inglés o japonés.
+    /// Solo el título, en romaji, inglés o japonés, sin temporada ni arco.
     texto: String,
 }
 
@@ -106,13 +106,14 @@ enum Tema {
     ZonaResidencial,
     Santuario,
     Tren,
+    LugaresCambiados,
     Estafas,
     Emergencias,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct Consejos {
-    /// Tipo de lugar (zona_residencial, santuario, tren) o tema (estafas, emergencias).
+    /// Tipo de lugar (zona_residencial, santuario, tren) o tema (lugares_cambiados, estafas, emergencias).
     tema: Tema,
 }
 
@@ -260,16 +261,66 @@ fn buscar_obra(texto: &str) -> Resultado<Value> {
     if texto.is_empty() {
         return Err("texto vacío: hay que pasar parte de un título".into());
     }
-    let obras = consultar(
-        "select * from main_gold.gold_obras
-         where contains(
-             strip_accents(lower(concat_ws(chr(10), titulo_romaji, titulo_ingles, titulo_japones))),
-             strip_accents(lower(?))
+    let mut obras = obras_por_titulo(texto)?;
+    if obras.is_empty() {
+        // Los títulos de AniList no dicen "temporada 2" en español: se prueba sin esa parte.
+        let sin_temporada = consultar(
+            r"select trim(regexp_replace(?, '(?i)[\s,(]*(temporada|season|t)\s*\d+\)?|\s*\d+(st|nd|rd|th|ra|da|ª|a)\s+(season|temporada)', '', 'g')) as texto",
+            &[&texto],
+        )?;
+        let sin_temporada = sin_temporada[0]["texto"].as_str().unwrap_or_default();
+        if sin_temporada != texto {
+            obras = obras_por_titulo(sin_temporada)?;
+        }
+    }
+    if obras.is_empty() {
+        return obra_no_encontrada(texto);
+    }
+    Ok(json!({"fuente": "anilist", "obras": obras}))
+}
+
+fn obras_por_titulo(texto: &str) -> Resultado<Vec<Value>> {
+    // Compara sin signos ni espacios, para que "Steins Gate" encuentre "Steins;Gate".
+    consultar(
+        r"with obras as (
+             select *, regexp_replace(
+                 strip_accents(lower(concat_ws(
+                     chr(10), titulo_romaji, titulo_ingles, titulo_japones,
+                     array_to_string(sinonimos, chr(10))
+                 ))),
+                 '[^\p{L}\p{N}\n]', '', 'g'
+             ) as titulos
+             from main_gold.gold_obras
+         ),
+         buscado as (
+             select regexp_replace(strip_accents(lower(?)), '[^\p{L}\p{N}]', '', 'g') as texto
          )
+         select anilist_id, bangumi_id, titulo_romaji, titulo_ingles, titulo_japones, temporada,
+                episodios, anio, estudios, generos, cantidad_spots
+         from obras, buscado
+         where texto != '' and contains(titulos, texto)
          order by titulo_romaji",
         &[&texto],
-    )?;
-    Ok(json!({"fuente": "anilist", "obras": obras}))
+    )
+}
+
+/// El agente registra el pedido a partir de `no_encontrada`.
+fn obra_no_encontrada(texto: &str) -> Resultado<Value> {
+    let disponibles: Vec<Value> = consultar(
+        "select coalesce(titulo_ingles, titulo_romaji) as titulo from main_gold.gold_obras
+         where cantidad_spots > 0 order by cantidad_spots desc, titulo",
+        &[],
+    )?
+    .into_iter()
+    .map(|mut o| o["titulo"].take())
+    .collect();
+    Ok(json!({
+        "fuente": "anilist",
+        "obras": [],
+        "no_encontrada": texto,
+        "disponibles": disponibles,
+        "aclaracion": "Si es una de las disponibles con otro nombre, buscarla con ese título. Si no, no reintentar: decir que todavía no está cargada, nombrar 3 o 4 de las disponibles y ofrecer armar el viaje con alguna. No decir que se parecen a la pedida: es sin dato.",
+    }))
 }
 
 /// Busca la obra por cualquiera de sus ids. Si vienen los dos, tienen que coincidir.
@@ -278,7 +329,7 @@ fn obtener_obra(p: &Obra) -> Resultado<(Value, i64)> {
         return Err("hay que pasar anilist_id o bangumi_id".into());
     }
     let obra = consultar(
-        "select anilist_id, bangumi_id, titulo_romaji from main_gold.gold_obras
+        "select anilist_id, bangumi_id, titulo_romaji, temporada from main_gold.gold_obras
          where anilist_id = coalesce(?, anilist_id)
            and bangumi_id is not distinct from coalesce(?, bangumi_id)",
         &[&p.anilist_id, &p.bangumi_id],
@@ -493,6 +544,7 @@ fn consejos(tema: Tema) -> Resultado<Value> {
         Tema::ZonaResidencial => (ETIQUETA, "zona_residencial"),
         Tema::Santuario => (ETIQUETA, "santuario_templo"),
         Tema::Tren => (ETIQUETA, "tren"),
+        Tema::LugaresCambiados => (ETIQUETA, "general"),
         Tema::Estafas => (SEGURIDAD, "estafas"),
         Tema::Emergencias => (SEGURIDAD, "seguridad"),
     };
@@ -503,7 +555,7 @@ fn consejos(tema: Tema) -> Resultado<Value> {
     let mut salida = json!({"cantidad": consejos.len(), "consejos": consejos});
     if consejos.iter().any(|c| c["es_ejemplo"] == true) {
         salida["aclaracion"] =
-            "Las filas con es_ejemplo en true son de ejemplo, no datos relevados: aclararlo al mostrarlas."
+            "Las filas con es_ejemplo en true son de ejemplo, no datos relevados. Decirlo siempre en la respuesta, aunque no se muestren."
                 .into();
     }
     Ok(salida)

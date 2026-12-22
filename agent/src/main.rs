@@ -11,7 +11,7 @@ mod geojson;
 mod registro;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env,
     error::Error,
     fs,
@@ -76,7 +76,9 @@ const REGLAS: &str = "
 - No escribas autores ni links de atribución: el programa agrega los créditos al final.
 - Todavía no hay datos de costos ni de precios: ante cualquier pregunta de costos, respondé sin dato, sin estimar.
 - Para armar, cambiar o comparar itinerarios usá las herramientas, y contá el diff tal como lo devuelven.
-- Si un día viene marcado como excursion, avisalo siempre: está lejos del día anterior, a tantos km en línea recta, y el tiempo de tren es sin dato.";
+- Si un día viene marcado como excursion, avisalo siempre: está lejos del día anterior, a tantos km en línea recta, y el tiempo de tren es sin dato.
+- En cada escena mostrá episodio, minuto y temporada, si vienen.
+- Qué episodios tiene un arco es sin dato: no los deduzcas ni des ejemplos. Si piden un arco sin decir episodios, no armes: decí que no los tenés confirmados y preguntá si va la temporada completa o qué episodios.";
 
 /// El agente de rig, con el proveedor y el modelo que se guardan en cada turno.
 struct Agente {
@@ -357,7 +359,19 @@ async fn turno(
         error: respuesta.as_ref().err().map(ToString::to_string),
         chequeos: None,
     };
+    if let Some(respuesta) = ok {
+        registro.guardar_pedidas(&obras_no_encontradas(&respuesta.resultados));
+    }
     (respuesta, registro)
+}
+
+/// Títulos que buscar_obra no encontró, sin repetir por mayúsculas.
+fn obras_no_encontradas(resultados: &[Value]) -> BTreeSet<String> {
+    resultados
+        .iter()
+        .filter_map(|r| r["no_encontrada"].as_str())
+        .map(str::to_lowercase)
+        .collect()
 }
 
 /// Si falla, la sesión no cambia.

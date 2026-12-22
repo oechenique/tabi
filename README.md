@@ -48,7 +48,7 @@ More detail, in Spanish: [docs/arquitectura.md](docs/arquitectura.md).
 
 ## Engineering highlights
 
-- **Evals from 65% to 23 out of 23.** The first full run passed 13 of 20 cases; the latest passed 23 of 23. Checks are plain code, with no LLM as a judge. Getting there took fixes to the agent and also to a few checks that rejected correct answers, and the suite grew by three cases along the way. It is one run per case, and an LLM can still vary between runs.
+- **Evals from 65% to 96%.** The first full run passed 13 of 20 cases; the latest passed 24 of 25, and the one that failed went over its token cap. Checks are plain code, with no LLM as a judge. Getting there took fixes to the agent and also to a few checks that rejected correct answers, and the suite grew by five cases along the way. It is one run per case, and an LLM can still vary between runs.
 - **Token diet: 63% less input.** Compact tool results and a trimmed history took the same three questions from 68,187 to 24,893 input tokens.
 - **The agent is monitored by its own lakehouse.** Every turn is logged to Landing and ends up in `gold_agente_metricas`. In the latest full run, a turn averaged 8,118 tokens and 8.8 seconds.
 - **Development cost: 3.5 million tokens** over 414 logged turns, evals included (Dec 21–22, 2026, since logging exists). In dollars, the whole development cost **less than USD 0.25** on OpenRouter, as reported by the author on Dec 22, 2026. The turn logs do not record cost.
@@ -148,7 +148,7 @@ For a chat in the terminal, use `cargo run -p agent`. For the sample evals, `car
 | Public, in this repo | Private, not in this repo |
 |---|---|
 | All the code: ingestion, dbt models, MCP server, agent, API and front | The production system prompt |
-| Sample prompt, 5 sample evals and sample seeds in [`public_samples/`](public_samples/) | The full set of 23 evals |
+| Sample prompt, 5 sample evals and sample seeds in [`public_samples/`](public_samples/) | The full set of 25 evals |
 | ADRs and docs | Downloaded data and databases (you download your own) |
 
 The agent looks for each file in `private/` first and falls back to `public_samples/`, so a clone works without the private part. The eval results above come from the private prompt and evals: with the sample ones, yours will differ.
@@ -159,7 +159,8 @@ The agent looks for each file in `private/` first and falls back to `public_samp
 - **No prices and no train times.** There is no source for them yet, so Tabi says so.
 - **The forecast covers a few days.** Beyond that, Tabi uses the average of the last 10 full years and says it is not a forecast. The forecast has no snow data either: Tabi says so and gives the historical share of snowy days for that week.
 - **Residential areas are not detected yet**, so their etiquette rules only appear if you ask.
-- **The catalog is small:** 3 works and 217 places.
+- **The catalog is small:** 19 works and 1,201 places. Requests for missing works are logged and counted in `gold_obras_pedidas`.
+- **Story arcs are not mapped to episodes.** No source confirms them, so Tabi asks for an episode range instead of guessing.
 - **Safety, scam and must-see content is sample data**, and it is labeled as such.
 
 ## Roadmap

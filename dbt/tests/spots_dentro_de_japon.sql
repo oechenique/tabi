@@ -1,7 +1,6 @@
 {{ config(severity='warn') }}
 
--- Recuadro aproximado de Japón, con sus islas extremas. Devuelve los spots que caen afuera.
+-- Devuelve los spots fuera de Japón. Es un aviso: gold_spots los deja afuera.
 select spot_id, bangumi_id, nombre, latitud, longitud
 from {{ ref('silver_spots') }}
-where latitud not between 20 and 46
-   or longitud not between 122 and 154
+where not en_japon

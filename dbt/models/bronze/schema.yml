@@ -100,3 +100,19 @@ models:
         description: Ruta del archivo de Landing.
       - name: fecha_carga
         description: Fecha y hora UTC en que se escribió el archivo, sacada de su nombre.
+
+  - name: bronze_obras_pedidas
+    description: Pedidos crudos de obras que no están cargadas, una fila por archivo de Landing. Vacía si todavía no hubo ninguno.
+    columns:
+      - name: timestamp
+        description: Fecha y hora UTC del turno, como texto ISO 8601.
+      - name: session_id
+        description: Id de la conversación.
+      - name: origen
+        description: De dónde vino el pedido (api, terminal o eval).
+      - name: titulo
+        description: Título que buscó el agente.
+      - name: archivo_origen
+        description: Ruta del archivo de Landing.
+      - name: fecha_carga
+        description: Fecha y hora UTC en que se escribió el archivo, sacada de su nombre.

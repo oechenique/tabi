@@ -15,6 +15,12 @@ models:
         description: Título en inglés, por ejemplo "Your Name.".
       - name: titulo_japones
         description: Título original en japonés.
+      - name: sinonimos
+        description: Otros títulos de la obra según AniList, en varios idiomas. Sirven para buscarla.
+      - name: temporada
+        description: Número de temporada, solo si lo dice el título en AniList. Nulo significa sin dato, no que sea la primera.
+      - name: episodios
+        description: Cantidad de episodios según AniList. Nulo si no hay dato.
       - name: anio
         description: Año de estreno.
       - name: estudios
@@ -25,7 +31,7 @@ models:
         description: Cantidad de lugares reales de la obra en gold_spots. 0 significa que no hay lugares cargados.
 
   - name: gold_spots
-    description: Lugares reales que aparecen en las obras, una fila por lugar, con coordenadas y zona. Usar para listar qué visitar. Al mostrar un lugar hay que citar origen y link_atribucion.
+    description: Lugares reales de Japón que aparecen en las obras, una fila por lugar, con coordenadas y zona. Usar para listar qué visitar. Al mostrar un lugar hay que citar origen y link_atribucion.
     columns:
       - name: spot_id
         description: Id del lugar. Clave de la tabla.
@@ -40,6 +46,8 @@ models:
         description: Longitud en grados decimales.
       - name: episodio
         description: Episodio en que aparece el lugar. Es texto porque a veces no es un número. Nulo significa sin dato.
+      - name: episodio_numero
+        description: Número de episodio, si episodio trae uno posible para la obra. Nulo en openings, endings, películas sin episodio y números imposibles.
       - name: segundo_escena
         description: Segundo del episodio o película en que aparece la escena. Nulo significa sin dato.
       - name: imagen_url
@@ -304,3 +312,23 @@ models:
           - not_null:
               config:
                 where: "origen = 'eval'"
+
+  - name: gold_obras_pedidas
+    description: Obras que pidieron y no están cargadas, una fila por título. Es de observabilidad interna, para decidir qué obra sumar; no son datos de viaje.
+    columns:
+      - name: titulo_normalizado
+        description: Título sin mayúsculas, acentos ni signos. Clave de la tabla.
+        data_tests: [unique, not_null]
+      - name: titulo
+        description: Título como se escribió en el último pedido. Es el texto que buscó el agente, así que una misma obra puede aparecer con más de un título.
+        data_tests: [not_null]
+      - name: cantidad_pedidos
+        description: Cantidad de pedidos por la API y la terminal, sin las evals.
+        data_tests: [not_null]
+      - name: cantidad_pedidos_eval
+        description: Cantidad de pedidos hechos por las evals.
+        data_tests: [not_null]
+      - name: primer_pedido
+        description: Fecha y hora UTC del primer pedido.
+      - name: ultimo_pedido
+        description: Fecha y hora UTC del último pedido.

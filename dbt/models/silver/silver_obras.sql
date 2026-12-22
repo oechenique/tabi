@@ -6,6 +6,8 @@ with obras as (
         data ->> '$.Media.title.romaji' as titulo_romaji,
         data ->> '$.Media.title.english' as titulo_ingles,
         data ->> '$.Media.title.native' as titulo_japones,
+        data ->> '$.Media.synonyms[*]' as sinonimos,
+        (data ->> '$.Media.episodes')::integer as episodios,
         (data ->> '$.Media.startDate.year')::integer as anio,
         data ->> '$.Media.studios.nodes[*].name' as estudios,
         data ->> '$.Media.genres[*]' as generos,
@@ -25,6 +27,14 @@ select
     o.titulo_romaji,
     o.titulo_ingles,
     o.titulo_japones,
+    o.sinonimos,
+    -- AniList no tiene un campo de temporada: solo se sabe si lo dice el título.
+    coalesce(
+        nullif(regexp_extract(o.titulo_ingles, '(?i)\bseason (\d+)', 1), ''),
+        nullif(regexp_extract(o.titulo_romaji, '(?i)\b(\d+)(st|nd|rd|th) season', 1), ''),
+        nullif(regexp_extract(o.titulo_japones, '第(\d+)期', 1), '')
+    )::integer as temporada,
+    o.episodios,
     o.anio,
     o.estudios,
     o.generos,

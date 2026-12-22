@@ -3,10 +3,11 @@
 with celdas as (
     select *, h3_latlng_to_cell(latitud, longitud, 8) as celda
     from {{ ref('silver_spots') }}
+    where en_japon
 )
 
 select
-    c.* exclude (celda),
+    c.* exclude (celda, en_japon),
     h3_h3_to_string(c.celda) as h3_res8,
     h3_h3_to_string(h3_cell_to_parent(c.celda, 7)) as h3_res7,
     i.spot_id is not null as es_imperdible,

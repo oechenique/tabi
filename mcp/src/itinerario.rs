@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use crate::{consultar, filas, obtener_obra, Obra, Resultado};
 
 const APP_DUCKDB_PATH: &str = "data/tabi_app.duckdb";
-const ACLARACION: &str = "Minutos a pie estimados en línea recta, con velocidad y desvío supuestos. No incluyen los viajes entre días. Los km entre días son en línea recta entre los centros de sus paradas. Paradas y minutos por día son un criterio del ritmo, no un dato. Cada parada agrupa escenas cercanas; lo que se camina entre ellas no está contado.";
+const ACLARACION: &str = "Minutos a pie estimados en línea recta, con velocidad y desvío supuestos. No incluyen los viajes entre días. Los km entre días son en línea recta entre los centros de sus paradas. Paradas y minutos por día son un criterio del ritmo, no un dato. Cada parada agrupa escenas cercanas; lo que se camina entre ellas no está contado. Episodio, minuto y temporada de cada escena vienen solo si la fuente los tiene: si faltan y preguntan, son sin dato.";
 
 /// DuckDB admite un solo escritor: las tools usan la base de a una por vez.
 static TURNO: Mutex<()> = Mutex::new(());
@@ -52,6 +52,8 @@ alter table itinerarios_paradas add column if not exists latitud double;
 alter table itinerarios_paradas add column if not exists longitud double;
 alter table itinerarios_paradas add column if not exists prioridad bigint;
 alter table itinerarios_paradas add column if not exists segundo_escena bigint;
+alter table itinerarios_paradas add column if not exists episodio varchar;
+alter table itinerarios_paradas add column if not exists temporada bigint;
 -- Escenas de cada parada además de la principal, que está en itinerarios_paradas.
 create table if not exists itinerarios_escenas (
     itinerario_id bigint,
@@ -70,7 +72,9 @@ create table if not exists itinerarios_escenas (
     prioridad bigint,
     segundo_escena bigint,
     primary key (itinerario_id, version, dia, orden, escena)
-);";
+);
+alter table itinerarios_escenas add column if not exists episodio varchar;
+alter table itinerarios_escenas add column if not exists temporada bigint;";
 
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -141,6 +145,27 @@ pub struct Armar {
     #[serde(default)]
     #[schemars(with = "String", skip_serializing_if = "Option::is_none")]
     fecha_inicio: Option<String>,
+    /// Primer episodio, solo si el usuario dijo el número. Va con una sola obra.
+    #[serde(default)]
+    #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
+    episodio_desde: Option<i64>,
+    /// Último episodio, inclusive.
+    #[serde(default)]
+    #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
+    episodio_hasta: Option<i64>,
+}
+
+/// Episodios que entran, con los dos extremos incluidos. Nulo es sin límite.
+#[derive(Clone, Copy, Default)]
+struct Episodios {
+    desde: Option<i64>,
+    hasta: Option<i64>,
+}
+
+impl Episodios {
+    fn hay_rango(self) -> bool {
+        self.desde.is_some() || self.hasta.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
@@ -202,6 +227,9 @@ struct Lugar {
     /// De 1 (la más alta) a 3 si es imperdible.
     prioridad: Option<i64>,
     segundo_escena: Option<i64>,
+    /// Texto, porque también puede ser un opening o un ending.
+    episodio: Option<String>,
+    temporada: Option<i64>,
 }
 
 impl Lugar {
@@ -213,6 +241,16 @@ impl Lugar {
         });
         if self.prioridad.is_some() {
             lugar["imperdible"] = true.into();
+        }
+        // Sin dato no se manda el campo, para no gastar tokens: lo dice ACLARACION.
+        if let Some(episodio) = &self.episodio {
+            lugar["episodio"] = episodio.as_str().into();
+        }
+        if let Some(s) = self.segundo_escena {
+            lugar["minuto"] = format!("{}:{:02}", s / 60, s % 60).into();
+        }
+        if let Some(temporada) = self.temporada {
+            lugar["temporada"] = temporada.into();
         }
         lugar
     }
@@ -270,11 +308,17 @@ struct Version {
 struct Traslados(HashMap<String, HashMap<String, f64>>);
 
 impl Traslados {
-    fn leer() -> Resultado<Self> {
+    /// Solo los pares entre lugares de estas obras: con todo el catálogo son decenas de miles.
+    fn leer(obras: &[i64]) -> Resultado<Self> {
         let mut pares: HashMap<String, HashMap<String, f64>> = HashMap::new();
         for fila in consultar(
-            "select spot_id_a, spot_id_b, tiempo_a_pie_min from main_gold.gold_traslados",
-            &[],
+            "with lugares as (
+                 select spot_id from main_gold.gold_spots
+                 where list_contains(from_json(?, '[\"BIGINT\"]'), bangumi_id)
+             )
+             select spot_id_a, spot_id_b, tiempo_a_pie_min from main_gold.gold_traslados
+             where spot_id_a in (from lugares) and spot_id_b in (from lugares)",
+            &[&serde_json::to_string(obras)?],
         )? {
             let (a, b) = (texto(&fila, "spot_id_a")?, texto(&fila, "spot_id_b")?);
             let minutos = fila["tiempo_a_pie_min"]
@@ -309,8 +353,28 @@ pub fn armar(p: &Armar) -> Resultado<Value> {
             obras.push(bangumi_id);
         }
     }
+    let episodios = Episodios {
+        desde: p.episodio_desde,
+        hasta: p.episodio_hasta,
+    };
+    if episodios.hay_rango() && obras.len() > 1 {
+        return Err("el rango de episodios va con una sola obra".into());
+    }
+    if let (Some(desde), Some(hasta)) = (episodios.desde, episodios.hasta) {
+        if desde > hasta {
+            return Err("episodio_desde no puede ser mayor que episodio_hasta".into());
+        }
+    }
     let fecha = p.fecha_inicio.as_deref().filter(|f| !f.trim().is_empty());
-    let dias = planificar(&obras, p.dias, criterio, 1, fecha, &HashSet::new())?;
+    let dias = planificar(
+        &obras,
+        p.dias,
+        criterio,
+        1,
+        fecha,
+        &HashSet::new(),
+        episodios,
+    )?;
 
     let _turno = TURNO.lock().unwrap_or_else(PoisonError::into_inner);
     let mut base = abrir()?;
@@ -329,9 +393,21 @@ pub fn armar(p: &Armar) -> Resultado<Value> {
         obras,
         dias,
     };
-    guardar(&mut base, &version, &json!({"evento": "armar"}))?;
+    let mut evento = json!({"evento": "armar"});
+    if episodios.hay_rango() {
+        evento["episodio_desde"] = episodios.desde.into();
+        evento["episodio_hasta"] = episodios.hasta.into();
+    }
+    guardar(&mut base, &version, &evento)?;
 
     let mut salida = version.a_json()?;
+    if episodios.hay_rango() {
+        salida["episodios"] = json!({
+            "desde": episodios.desde,
+            "hasta": episodios.hasta,
+            "aclaracion": "Solo entran escenas con número de episodio en la fuente: openings, endings y escenas sin ese dato quedan afuera.",
+        });
+    }
     if (version.dias.len() as i64) < p.dias {
         salida["aviso"] = "No hay lugares para más días: se armaron menos de los pedidos.".into();
     }
@@ -371,7 +447,7 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
                 .filter(|i| *i < dia.paradas.len())
                 .ok_or_else(|| format!("el día {numero} no tiene parada {parada}"))?;
             dia.paradas.remove(indice);
-            recalcular_tramos(&mut dia.paradas, &Traslados::leer()?);
+            recalcular_tramos(&mut dia.paradas, &Traslados::leer(&obras)?);
             dias.retain(|d| !d.paradas.is_empty());
             json!({"evento": "quitar_parada", "dia": numero, "parada": parada})
         }
@@ -392,7 +468,7 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
                     Parada::nueva(quedan.cloned().collect())
                 })
                 .collect();
-            recalcular_tramos(&mut dia.paradas, &Traslados::leer()?);
+            recalcular_tramos(&mut dia.paradas, &Traslados::leer(&obras)?);
             dias.retain(|d| !d.paradas.is_empty());
             json!({"evento": "quitar_spot", "spot_id": spot_id})
         }
@@ -419,6 +495,7 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
                 ultimo.numero + 1,
                 fecha.as_deref(),
                 &usados,
+                Episodios::default(),
             )?;
             dias.extend(nuevos);
             obras.push(nueva);
@@ -494,19 +571,23 @@ fn planificar(
     primer_dia: i64,
     fecha: Option<&str>,
     excluidos: &HashSet<String>,
+    episodios: Episodios,
 ) -> Resultado<Vec<Dia>> {
-    let traslados = Traslados::leer()?;
+    let traslados = Traslados::leer(obras)?;
     let mut lugares = Vec::new();
     for obra in obras {
         for fila in consultar(
             "select s.spot_id, s.nombre, s.h3_res7, s.bangumi_id, s.origen as autor,
                     s.link_atribucion as link, s.latitud, s.longitud, s.prioridad,
-                    s.segundo_escena::bigint as segundo_escena
+                    s.segundo_escena::bigint as segundo_escena, s.episodio,
+                    o.temporada::bigint as temporada
              from main_gold.gold_spots as s
-             inner join main_gold.gold_clusters_zona as z on z.h3_res7 = s.h3_res7
-             where s.bangumi_id = ?
+             inner join main_gold.gold_obras as o on o.bangumi_id = s.bangumi_id
+             where s.bangumi_id = $1
+               and ($2::bigint is null or s.episodio_numero >= $2::bigint)
+               and ($3::bigint is null or s.episodio_numero <= $3::bigint)
              order by s.spot_id",
-            &[obra],
+            &[obra, &episodios.desde, &episodios.hasta],
         )? {
             let lugar = lugar(&fila)?;
             if !excluidos.contains(&lugar.spot_id) {
@@ -556,17 +637,39 @@ fn planificar(
         disponibles.retain(|p| !elegidas.contains(&p.lugar.spot_id));
         dias.push(Dia {
             numero: primer_dia + n,
-            fecha: match fecha {
-                Some(f) => Some(sumar_dias(f, n)?),
-                None => None,
-            },
+            fecha: None,
             paradas,
         });
     }
+    let mut dias = ordenar_por_cercania(dias);
+    for (n, dia) in (0..).zip(&mut dias) {
+        dia.numero = primer_dia + n;
+        if let Some(f) = fecha {
+            dia.fecha = Some(sumar_dias(f, n)?);
+        }
+    }
     if dias.is_empty() {
+        if episodios.hay_rango() {
+            return Err("sin dato: no hay lugares con número de episodio en ese rango".into());
+        }
         return Err("no hay lugares cargados para esas obras".into());
     }
     Ok(dias)
+}
+
+/// Deja el primer día y sigue siempre por el más cercano al anterior, para no ir y volver entre
+/// ciudades lejanas.
+fn ordenar_por_cercania(mut quedan: Vec<Dia>) -> Vec<Dia> {
+    let mut ordenados: Vec<Dia> = Vec::new();
+    while !quedan.is_empty() {
+        let desde = ordenados.last().and_then(Dia::centroide);
+        let distancia = |d: &Dia| desde.zip(d.centroide()).map_or(0.0, |(a, b)| km(a, b));
+        let proximo = (0..quedan.len())
+            .min_by(|a, b| distancia(&quedan[*a]).total_cmp(&distancia(&quedan[*b])))
+            .unwrap_or_default();
+        ordenados.push(quedan.remove(proximo));
+    }
+    ordenados
 }
 
 /// Junta en una parada los lugares que están todos a menos de `metros` entre sí. Los
@@ -756,37 +859,39 @@ impl Dia {
 
     /// Reglas de etiqueta de los tipos de lugar del día, con las paradas a las que aplican.
     fn etiqueta(&self) -> Resultado<Vec<Value>> {
-        let mut reglas: Vec<(Value, Value)> = Vec::new();
-        for (numero, parada) in (1i64..).zip(&self.paradas) {
-            let ids: Vec<&str> = parada.escenas().map(|l| l.spot_id.as_str()).collect();
-            for mut regla in consultar(
-                "select regla_id, tipo_lugar, tipo_regla, regla, fuente, es_ejemplo
-                 from main_gold.gold_etiqueta
-                 where tipo_lugar in (
-                     select tipo_lugar from main_gold.gold_spots
-                     where list_contains(from_json(?, '[\"VARCHAR\"]'), spot_id)
-                 )
-                 order by regla_id",
-                &[&serde_json::to_string(&ids)?],
-            )? {
-                let id = regla["regla_id"].take();
-                if let Some(campos) = regla.as_object_mut() {
-                    campos.remove("regla_id");
-                }
-                match reglas.iter_mut().find(|(otra, _)| *otra == id) {
-                    Some((_, ya)) => {
-                        if let Some(paradas) = ya["paradas"].as_array_mut() {
-                            paradas.push(numero.into());
-                        }
-                    }
-                    None => {
-                        regla["paradas"] = json!([numero]);
-                        reglas.push((id, regla));
-                    }
-                }
+        let ids: Vec<&str> = self.escenas().map(|l| l.spot_id.as_str()).collect();
+        let filas = consultar(
+            "select e.regla_id, e.tipo_lugar, e.tipo_regla, e.regla, e.fuente, e.es_ejemplo,
+                    list(s.spot_id) as spots
+             from main_gold.gold_etiqueta as e
+             inner join main_gold.gold_spots as s on s.tipo_lugar = e.tipo_lugar
+             where list_contains(from_json(?, '[\"VARCHAR\"]'), s.spot_id)
+             group by all
+             order by e.regla_id",
+            &[&serde_json::to_string(&ids)?],
+        )?;
+        let mut reglas = Vec::new();
+        for mut regla in filas {
+            let spots = regla["spots"].take();
+            let spots: HashSet<&str> = spots
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let paradas: Vec<i64> = (1i64..)
+                .zip(&self.paradas)
+                .filter(|(_, p)| p.escenas().any(|l| spots.contains(l.spot_id.as_str())))
+                .map(|(numero, _)| numero)
+                .collect();
+            if let Some(campos) = regla.as_object_mut() {
+                campos.remove("regla_id");
+                campos.remove("spots");
+                campos.insert("paradas".into(), paradas.into());
             }
+            reglas.push(regla);
         }
-        Ok(reglas.into_iter().map(|(_, regla)| regla).collect())
+        Ok(reglas)
     }
 
     /// Pronóstico de la zona de la primera parada.
@@ -908,8 +1013,8 @@ fn guardar(base: &mut Connection, v: &Version, evento: &Value) -> Resultado<()> 
                 "insert into itinerarios_paradas
                      (itinerario_id, version, dia, orden, fecha, spot_id, nombre, h3_res7, bangumi_id,
                       autor, link, minutos_desde_anterior, latitud, longitud, prioridad,
-                      segundo_escena)
-                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      segundo_escena, episodio, temporada)
+                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     v.itinerario_id,
                     v.version,
@@ -926,12 +1031,14 @@ fn guardar(base: &mut Connection, v: &Version, evento: &Value) -> Resultado<()> 
                     l.latitud,
                     l.longitud,
                     l.prioridad,
-                    l.segundo_escena
+                    l.segundo_escena,
+                    l.episodio,
+                    l.temporada
                 ],
             )?;
             for (escena, l) in (2i64..).zip(&parada.otras) {
                 tx.execute(
-                    "insert into itinerarios_escenas values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "insert into itinerarios_escenas values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     params![
                         v.itinerario_id,
                         v.version,
@@ -947,7 +1054,9 @@ fn guardar(base: &mut Connection, v: &Version, evento: &Value) -> Resultado<()> 
                         l.latitud,
                         l.longitud,
                         l.prioridad,
-                        l.segundo_escena
+                        l.segundo_escena,
+                        l.episodio,
+                        l.temporada
                     ],
                 )?;
             }
@@ -985,7 +1094,8 @@ fn leer(base: &Connection, itinerario_id: i64, version: Option<i64>) -> Resultad
     for fila in filas(
         base,
         "select dia, orden, fecha, spot_id, nombre, h3_res7, bangumi_id, autor, link,
-                minutos_desde_anterior, latitud, longitud, prioridad, segundo_escena
+                minutos_desde_anterior, latitud, longitud, prioridad, segundo_escena,
+                episodio, temporada
          from itinerarios_paradas
          where itinerario_id = ? and version = ?
          order by dia, orden",
@@ -1046,6 +1156,8 @@ fn lugar(fila: &Value) -> Resultado<Lugar> {
         longitud: fila["longitud"].as_f64(),
         prioridad: fila["prioridad"].as_i64(),
         segundo_escena: fila["segundo_escena"].as_i64(),
+        episodio: fila["episodio"].as_str().map(Into::into),
+        temporada: fila["temporada"].as_i64(),
     })
 }
 

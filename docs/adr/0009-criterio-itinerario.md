@@ -14,7 +14,11 @@ Todo lo que sigue es criterio nuestro, no datos medidos. Lo aplica el código de
 - Los spots se reparten con los imperdibles primero y después por `spot_id`. Cada uno va a la primera parada en la que entra: por eso una cadena de lugares cercanos puede quedar en más de una parada.
 - La parada toma el nombre y la ubicación de su escena principal: el imperdible de mayor prioridad; si no hay, el spot de mayor `segundo_escena`; si ninguno tiene ese dato, el primero en orden.
 - Los minutos entre paradas se miden entre escenas principales. Lo que se camina dentro de una parada no está contado.
-- Cada escena conserva su autor y su link.
+- Cada escena conserva su autor y su link, y muestra episodio, minuto y temporada si hay dato. La temporada sale del título en AniList, que no tiene un campo propio.
+
+### Rango de episodios
+- `armar_itinerario` acepta `episodio_desde` y `episodio_hasta`, con una sola obra. Solo entran las escenas con número de episodio en Anitabi: openings, endings y escenas sin ese dato quedan afuera.
+- Qué episodios tiene un arco es `sin dato`: AniList y Anitabi no lo informan. Los números los dice la persona, no el modelo.
 
 ### Inicio de cada día
 1. El imperdible de mayor prioridad que todavía no se visitó (seed `imperdibles.csv`, prioridad 1 a 3, donde 1 es la más alta). En un empate va primero el de la obra de turno y después el de `spot_id` menor.
@@ -34,6 +38,8 @@ Todo lo que sigue es criterio nuestro, no datos medidos. Lo aplica el código de
 ### Varios días y varias obras
 - Las obras se turnan para elegir la zona de inicio. Un imperdible tiene precedencia sobre el turno.
 - Una zona visitada no se repite mientras queden zonas sin visitar, salvo que tenga un imperdible pendiente.
+- Elegidos los días, se deja el primero y se sigue siempre por el más cercano al anterior, para no ir y volver entre ciudades lejanas.
+- Los lugares fuera de Japón no llegan a Gold, así que nunca entran en un viaje.
 - Si no alcanzan los lugares, se arman menos días y se avisa. También se avisa si una obra queda sin paradas.
 
 ### Distancia entre días
@@ -58,5 +64,5 @@ Todo lo que sigue es criterio nuestro, no datos medidos. Lo aplica el código de
 - El resultado es reproducible: con los mismos datos y parámetros sale el mismo itinerario.
 - La calidad depende de la selección de imperdibles. Una obra sin imperdibles arranca por cantidad de spots, que no mide importancia.
 - El vecino más cercano no garantiza el recorrido más corto.
-- Los días no se ordenan para reducir la distancia entre ellos: solo se informa.
+- Ordenar los días por el más cercano no garantiza el total de km más corto.
 - El umbral de excursión mira la línea recta, no el tiempo real de viaje.

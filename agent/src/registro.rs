@@ -2,6 +2,7 @@
 //! mensajes.
 
 use std::{
+    collections::BTreeSet,
     fs, io,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -10,6 +11,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 const LANDING: &str = "data/landing/agente";
+const LANDING_PEDIDAS: &str = "data/landing/obras_pedidas";
 
 /// Hace único el nombre de archivo dentro del proceso.
 static NUMERO: AtomicU64 = AtomicU64::new(0);
@@ -76,23 +78,47 @@ pub struct Chequeo {
 impl Turno {
     /// Si no se puede escribir, avisa y sigue: el registro no puede cortar una conversación.
     pub fn guardar(&self) {
-        if let Err(e) = self.escribir() {
+        if let Err(e) = escribir(LANDING, self) {
             eprintln!("No se pudo guardar el turno en {LANDING}: {e}");
         }
     }
 
-    fn escribir(&self) -> io::Result<()> {
-        fs::create_dir_all(LANDING)?;
-        // El session_id lo elige el cliente de la API: no puede ir en la ruta.
-        let ruta = format!(
-            "{LANDING}/{}_{}_{}.json",
-            std::process::id(),
-            NUMERO.fetch_add(1, Ordering::Relaxed),
-            marca(Utc::now())
-        );
-        serde_json::to_writer(fs::File::create_new(ruta)?, self)?;
-        Ok(())
+    /// Guarda las obras que se buscaron en este turno y no están cargadas, una vez cada una.
+    pub fn guardar_pedidas(&self, titulos: &BTreeSet<String>) {
+        for titulo in titulos {
+            let pedida = ObraPedida {
+                timestamp: &self.timestamp,
+                session_id: &self.session_id,
+                origen: self.origen,
+                titulo,
+            };
+            if let Err(e) = escribir(LANDING_PEDIDAS, &pedida) {
+                eprintln!("No se pudo guardar la obra pedida en {LANDING_PEDIDAS}: {e}");
+            }
+        }
     }
+}
+
+/// Pedido de una obra que no está cargada. Lleva solo el título buscado, no el mensaje.
+#[derive(Serialize)]
+struct ObraPedida<'a> {
+    timestamp: &'a str,
+    session_id: &'a str,
+    origen: Origen,
+    titulo: &'a str,
+}
+
+fn escribir(carpeta: &str, registro: &impl Serialize) -> io::Result<()> {
+    fs::create_dir_all(carpeta)?;
+    // El session_id lo elige el cliente de la API: no puede ir en la ruta.
+    let ruta = format!(
+        "{carpeta}/{}_{}_{}.json",
+        std::process::id(),
+        NUMERO.fetch_add(1, Ordering::Relaxed),
+        marca(Utc::now())
+    );
+    serde_json::to_writer(fs::File::create_new(ruta)?, registro)?;
+    Ok(())
 }
 
 /// Fecha y hora UTC con el formato de los nombres de archivo de Landing.

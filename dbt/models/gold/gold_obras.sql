@@ -3,6 +3,7 @@
 with spots as (
     select bangumi_id, count(*) as cantidad_spots
     from {{ ref('silver_spots') }}
+    where en_japon
     group by bangumi_id
 )
 
@@ -12,6 +13,9 @@ select
     o.titulo_romaji,
     o.titulo_ingles,
     o.titulo_japones,
+    o.sinonimos,
+    o.temporada,
+    o.episodios,
     o.anio,
     o.estudios,
     o.generos,

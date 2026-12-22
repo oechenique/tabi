@@ -63,13 +63,13 @@ Están separadas para que `dbt build` pueda rehacer la primera sin tocar los via
 | Tool | Qué devuelve |
 |---|---|
 | `describir_datos` | Modelos Gold y sus columnas, sacados del `manifest.json` de dbt |
-| `buscar_obra` | Obras por título, con sus ids |
+| `buscar_obra` | Obras por título o sinónimo, con sus ids. Si no está cargada, la lista de las disponibles |
 | `spots_por_obra` | Lugares de una obra, hasta 10, con autor y link |
 | `zonas_de_obra` | Zonas H3 con lugares de la obra |
 | `vecinos_de_un_spot` | Los 10 lugares más cercanos a uno, con minutos estimados |
 | `clima_zona` | Pronóstico o promedio histórico. El campo `tipo` dice cuál es |
 | `consejos` | Etiqueta, estafas y emergencias |
-| `armar_itinerario` | Un viaje nuevo por día, guardado como versión 1 |
+| `armar_itinerario` | Un viaje nuevo por día, guardado como versión 1. Acepta un rango de episodios |
 | `replanificar` | Versión nueva, diff contra la anterior y resumen con avisos de excursión |
 | `ver_itinerario` | Una versión guardada, completa |
 
@@ -125,6 +125,8 @@ sequenceDiagram
 ## Métricas del agente
 
 Cada turno (API, terminal o eval) se guarda como JSON en `data/landing/agente/`, sin el texto de los mensajes. dbt lo lleva a `gold_agente_metricas`: tokens, latencia y evals aprobadas, por corrida. Las corridas con errores 402 o 429 del proveedor quedan marcadas como no válidas.
+
+Cuando piden una obra que no está cargada, el título buscado se guarda en `data/landing/obras_pedidas/`, sin el mensaje. `gold_obras_pedidas` cuenta los pedidos por título, con las evals aparte. Solo registra lo que pasa por el agente, no el uso del servidor MCP desde otro cliente.
 
 ## Lo que falta
 

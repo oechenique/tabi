@@ -22,15 +22,8 @@ const HISTORICO_ESPERAS: u32 = 65;
 const DUCKDB_PATH: &str = "data/tabi.duckdb";
 const USER_AGENT: &str = "tabi-ingest/0.1 (+https://github.com/oechenique/tabi)";
 
-/// Obras de prueba: (id de AniList, nombre para el archivo).
-const OBRAS: [(u32, &str); 3] = [
-    (21519, "your_name"),
-    (170, "slam_dunk"),
-    (98444, "yuru_camp"),
-];
-
 const QUERY: &str = "query ($id: Int) { Media(id: $id, type: ANIME) { \
-    id title { romaji english native } seasonYear startDate { year } \
+    id title { romaji english native } synonyms episodes seasonYear startDate { year } \
     genres studios(isMain: true) { nodes { id name } } } }";
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -47,10 +40,17 @@ fn fecha_carga() -> String {
     chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
 }
 
+/// Baja los datos de cada obra del mapeo.
 fn anilist() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(ANILIST_LANDING)?;
-    for (id, nombre) in OBRAS {
-        println!("AniList: bajando {nombre} (id {id})");
+    let mapeo = fs::read_to_string(MAPEO)?;
+    let ids = mapeo
+        .lines()
+        .skip(1)
+        .filter_map(|f| f.split(',').next()?.trim().parse::<u32>().ok());
+    let mut obras = 0;
+    for id in ids {
+        println!("AniList: bajando id {id}");
         let pedido = format!(r#"{{"query":"{QUERY}","variables":{{"id":{id}}}}}"#);
         let crudo = ureq::post(ANILIST_URL)
             .header("Content-Type", "application/json")
@@ -60,11 +60,14 @@ fn anilist() -> Result<(), Box<dyn Error>> {
             .read_to_vec()?;
 
         let fecha = fecha_carga();
-        let ruta = format!("{ANILIST_LANDING}/{nombre}_{id}_{fecha}.json");
+        let ruta = format!("{ANILIST_LANDING}/{id}_{fecha}.json");
         fs::write(&ruta, crudo)?;
         println!("  guardado en {ruta}");
+        obras += 1;
+        // Como máximo una request por segundo.
+        thread::sleep(Duration::from_secs(1));
     }
-    println!("Listo: {} obras", OBRAS.len());
+    println!("Listo: {obras} obras");
     Ok(())
 }
 
@@ -129,6 +132,7 @@ fn openmeteo() -> Result<(), Box<dyn Error>> {
 }
 
 /// Lee de Gold las celdas H3 de resolución 5 con spots: (celda, latitud, longitud del centroide).
+/// Primero las que tienen más, por si el límite de uso de Open-Meteo corta la bajada.
 fn celdas_con_spots() -> Result<Vec<(String, f64, f64)>, Box<dyn Error>> {
     let ruta = std::env::var("DUCKDB_PATH").unwrap_or_else(|_| DUCKDB_PATH.into());
     let solo_lectura = duckdb::Config::default().access_mode(duckdb::AccessMode::ReadOnly)?;
@@ -136,8 +140,9 @@ fn celdas_con_spots() -> Result<Vec<(String, f64, f64)>, Box<dyn Error>> {
     base.execute_batch("INSTALL h3 FROM community; LOAD h3;")?;
     let mut consulta = base.prepare(
         "select celda, h3_cell_to_lat(celda), h3_cell_to_lng(celda) \
-         from (select distinct h3_cell_to_parent(h3_res7, 5) as celda from main_gold.gold_spots) \
-         order by celda",
+         from (select h3_cell_to_parent(h3_res7, 5) as celda, count(*) as spots \
+               from main_gold.gold_spots group by all) \
+         order by spots desc, celda",
     )?;
     let celdas = consulta
         .query_map([], |f| Ok((f.get(0)?, f.get(1)?, f.get(2)?)))?

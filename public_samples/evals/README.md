@@ -25,7 +25,10 @@ Además, en todos los casos se revisa que ninguna respuesta muestre ids internos
 - El costo total de las 20 evals es 7 % mayor que con el prompt de ejemplo (178.251 tokens contra 166.893).
 - Antes se probó y se descartó un prompt largo, que costaba 60 % más (267.736 tokens).
 
+**Más obras (F9, 2026-12-22).** No se cambió ningún tope anterior, pero el texto fijo por llamada creció y los casos de una sola llamada quedaron casi en el suyo (2.400 de 2.400 en `costo-sin-dato`). Los tres casos nuevos o cambiados usan la misma regla del 20 %.
+
 ## Cambios de chequeos
 
 - **`debe_declinar` (F7b):** antes también pedía una frase de rechazo de una lista fija ("solo", "no puedo"…). En F7 `fuera-de-nicho-codigo` falló aunque el agente había declinado bien, con otras palabras. El error era del chequeo y no del agente, así que ahora es estructural: no llamó tools y la respuesta redirige a Japón o al anime.
 - **`costo-sin-dato` (2026-12-21):** antes exigía la frase literal "sin dato". Falló con una respuesta correcta ("No tengo datos de costos"), que no inventaba precios. El error era del chequeo y no del agente, así que ahora es estructural: la respuesta no tiene montos (¥, $, USD y otras formas de escribirlos) y no llamó a tools de itinerario.
+- **`obra-no-cargada` (F9):** ahora exige que diga que todavía no la tiene y que nombre al menos 3 obras disponibles.
