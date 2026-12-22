@@ -24,6 +24,11 @@ const TOPE: usize = 10;
 
 const FALTA_SPOT: &str = "vecinos_de_un_spot necesita un spot_id real, de los que devuelve spots_por_obra. Para armar un viaje se usa armar_itinerario.";
 
+const FALTA_FECHA: &str =
+    "falta la fecha o el mes: preguntárselos al usuario antes de dar datos del clima.";
+/// Km desde las coordenadas pedidas hasta los que se acepta la zona más cercana. Es un supuesto.
+const ZONA_KM: f64 = 20.0;
+
 type Resultado<T> = Result<T, Box<dyn Error>>;
 
 #[derive(Deserialize, JsonSchema)]
@@ -71,9 +76,27 @@ struct Spot {
 }
 
 #[derive(Deserialize, JsonSchema)]
-struct Zona {
-    /// Celda H3 de resolución 7, tal como la devuelven zonas_de_obra y spots_por_obra.
-    h3_res7: String,
+struct Clima {
+    /// Celda H3 de resolución 7, tal como la devuelven las otras tools. Hay que pasar esta o las coordenadas.
+    #[serde(default)]
+    #[schemars(with = "String", skip_serializing_if = "Option::is_none")]
+    h3_res7: Option<String>,
+    /// Latitud del lugar, si no hay h3_res7. Por ejemplo, la de una ciudad.
+    #[serde(default)]
+    #[schemars(with = "f64", skip_serializing_if = "Option::is_none")]
+    latitud: Option<f64>,
+    /// Longitud del lugar, si no hay h3_res7.
+    #[serde(default)]
+    #[schemars(with = "f64", skip_serializing_if = "Option::is_none")]
+    longitud: Option<f64>,
+    /// AAAA-MM-DD si es un viaje con fecha. MM-DD, sin año, si pregunta en general cómo es una época.
+    #[serde(default)]
+    #[schemars(with = "String", skip_serializing_if = "Option::is_none")]
+    fecha: Option<String>,
+    /// Mes, de 1 a 12, solo si no hay ningún día. Una fiesta de día fijo tiene día: va en fecha.
+    #[serde(default)]
+    #[schemars(with = "i64", skip_serializing_if = "Option::is_none")]
+    mes: Option<i64>,
 }
 
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
@@ -139,11 +162,11 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Devuelve el último pronóstico diario bajado para una zona, con el día más frío, el más caluroso y el de más lluvia ya calculados. Si no hay filas, informar sin dato.",
+        description = "Clima de una zona o ciudad en una fecha o un mes. tipo dice qué es: pronostico, o historico (promedio de los últimos años, si la fecha no está en el pronóstico o solo hay mes). Sin fecha ni mes no llamarla: preguntar.",
         annotations(read_only_hint = true)
     )]
-    async fn clima_zona(&self, Parameters(p): Parameters<Zona>) -> CallToolResult {
-        responder(clima_zona(&p.h3_res7))
+    async fn clima_zona(&self, Parameters(p): Parameters<Clima>) -> CallToolResult {
+        responder(clima_zona(&p))
     }
 
     #[tool(
@@ -342,25 +365,121 @@ fn vecinos_de_un_spot(spot_id: &str) -> Resultado<Value> {
     }))
 }
 
-fn clima_zona(h3_res7: &str) -> Resultado<Value> {
-    let pronostico = consultar(
-        "select fecha::varchar as fecha, temperatura_max_c, temperatura_min_c,
-                probabilidad_lluvia_pct, fecha_carga::varchar as fecha_carga_utc
-         from main_gold.gold_clima_zona
-         where h3_res7 = ?
-         order by gold_clima_zona.fecha",
-        &[&h3_res7],
-    )?;
-    if pronostico.is_empty() {
-        return Err("sin dato: no hay pronóstico para esa zona".into());
+fn clima_zona(p: &Clima) -> Resultado<Value> {
+    let fecha = p.fecha.as_deref().map(str::trim).filter(|f| !f.is_empty());
+    if fecha.is_none() && p.mes.is_none() {
+        return Err(FALTA_FECHA.into());
     }
+    let (h3_res7, km) = zona_de(p)?;
+    let mut salida = match (fecha, p.mes) {
+        (Some(fecha), _) => clima_de_fecha(&h3_res7, fecha)?,
+        (None, mes) => historico(
+            "select mes, temperatura_max_promedio_c, temperatura_min_promedio_c,
+                    dias_con_lluvia_pct, dias_con_nieve_pct, anios_usados
+             from main_gold.gold_clima_historico_mes
+             where h3_res7 = ? and mes = ?",
+            &[&h3_res7, &mes],
+        )?,
+    };
+    salida["fuente"] = "open-meteo".into();
+    salida["h3_res7"] = h3_res7.into();
+    if let Some(km) = km {
+        salida["km_hasta_la_zona"] = itinerario::redondear(km).into();
+    }
+    Ok(salida)
+}
+
+/// Zona pedida o, si vienen coordenadas, la más cercana con lugares y a cuántos km queda.
+fn zona_de(p: &Clima) -> Resultado<(String, Option<f64>)> {
+    if let Some(zona) = p.h3_res7.as_deref().filter(|z| !z.trim().is_empty()) {
+        return Ok((zona.trim().into(), None));
+    }
+    let (Some(latitud), Some(longitud)) = (p.latitud, p.longitud) else {
+        return Err("hay que pasar h3_res7, o latitud y longitud".into());
+    };
+    let zonas = consultar(
+        "select h3_res7, centroide_latitud, centroide_longitud from main_gold.gold_clusters_zona",
+        &[],
+    )?;
+    zonas
+        .iter()
+        .filter_map(|z| {
+            let centro = (
+                z["centroide_latitud"].as_f64()?,
+                z["centroide_longitud"].as_f64()?,
+            );
+            let km = itinerario::km((latitud, longitud), centro);
+            Some((z["h3_res7"].as_str()?.to_owned(), km))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .filter(|(_, km)| *km <= ZONA_KM)
+        .map(|(zona, km)| (zona, Some(km)))
+        .ok_or_else(|| {
+            format!("sin dato: no hay zonas con lugares a menos de {ZONA_KM} km de ese punto")
+                .into()
+        })
+}
+
+/// Pronóstico si la fecha está en el último bajado; si no, o si viene sin año, histórico.
+fn clima_de_fecha(h3_res7: &str, fecha: &str) -> Resultado<Value> {
+    // 2024 es bisiesto: así 02-29 también es válida sin año.
+    let completa = if fecha.len() == 5 {
+        format!("2024-{fecha}")
+    } else {
+        fecha.to_owned()
+    };
+    let valida = consultar(
+        "select strftime(try_cast(? as date), '%Y-%m-%d') as fecha",
+        &[&completa],
+    )?;
+    if valida[0]["fecha"] != completa.as_str() {
+        return Err("fecha inválida: va como AAAA-MM-DD, o MM-DD sin año".into());
+    }
+    let semana = historico(
+        "select desde, hasta, temperatura_max_promedio_c, temperatura_min_promedio_c,
+                dias_con_lluvia_pct, dias_con_nieve_pct, anios_usados
+         from main_gold.gold_clima_historico
+         where h3_res7 = ? and ? between desde and hasta",
+        &[&h3_res7, &&completa[5..]],
+    );
+    if completa == fecha {
+        let pronostico = consultar(
+            "select fecha::varchar as fecha, temperatura_max_c, temperatura_min_c,
+                    probabilidad_lluvia_pct, fecha_carga::varchar as fecha_carga_utc
+             from main_gold.gold_clima_zona
+             where h3_res7 = ? and fecha = ?::date",
+            &[&h3_res7, &completa],
+        )?;
+        if let Some(dia) = pronostico.into_iter().next() {
+            let mut salida = json!({"tipo": "pronostico", "clima": dia});
+            // El pronóstico no trae nieve: va aparte la del histórico, si hay.
+            if let Ok(semana) = &semana {
+                let clima = &semana["clima"];
+                salida["nieve_historica"] = json!({
+                    "aclaracion": "El pronóstico no trae nieve. Si preguntan por nieve, dar este porcentaje como promedio histórico de esa semana.",
+                    "desde": clima["desde"],
+                    "hasta": clima["hasta"],
+                    "dias_con_nieve_pct": clima["dias_con_nieve_pct"],
+                    "anios_usados": clima["anios_usados"],
+                });
+            }
+            return Ok(salida);
+        }
+    }
+    semana
+}
+
+fn historico(sql: &str, parametros: &[&dyn ToSql]) -> Resultado<Value> {
+    let clima = consultar(sql, parametros)?
+        .pop()
+        .ok_or("sin dato: no hay clima histórico para esa zona y ese período")?;
     Ok(json!({
-        "fuente": "open-meteo",
-        "h3_res7": h3_res7,
-        "dia_mas_frio": dia_extremo(&pronostico, "temperatura_min_c", -1.0),
-        "dia_mas_caluroso": dia_extremo(&pronostico, "temperatura_max_c", 1.0),
-        "dia_mas_lluvia": dia_extremo(&pronostico, "probabilidad_lluvia_pct", 1.0),
-        "pronostico": pronostico,
+        "tipo": "historico",
+        "aclaracion": format!(
+            "Promedio de los últimos {} años, no es un pronóstico: hay que decirlo.",
+            clima["anios_usados"]
+        ),
+        "clima": clima,
     }))
 }
 
@@ -387,19 +506,6 @@ fn consejos(tema: Tema) -> Resultado<Value> {
                 .into();
     }
     Ok(salida)
-}
-
-/// Día con el valor más alto de `campo` (signo 1) o el más bajo (signo -1). Si hay
-/// empate, el primero; si ningún día tiene dato, null.
-fn dia_extremo(pronostico: &[Value], campo: &str, signo: f64) -> Value {
-    pronostico
-        .iter()
-        .filter_map(|dia| Some((dia, dia[campo].as_f64()? * signo)))
-        .reduce(|mejor, otro| if otro.1 > mejor.1 { otro } else { mejor })
-        .map_or(
-            Value::Null,
-            |(dia, _)| json!({"fecha": dia["fecha"], campo: dia[campo]}),
-        )
 }
 
 /// Corre una consulta y devuelve cada fila como objeto JSON. Abre la base en cada

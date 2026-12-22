@@ -36,7 +36,8 @@ seeds:
     seguridad_viajero:
       +column_types: {fecha_relevamiento: varchar, es_ejemplo: boolean}
 
-# Parámetros de estimación de gold_traslados: son supuestos, no datos medidos.
+# Parámetros de gold_traslados y del clima histórico: son supuestos, no datos medidos.
 vars:
   velocidad_a_pie_kmh: 4.5   # velocidad a pie supuesta, en km/h
   factor_desvio_calles: 1.3  # cuánto más largo se supone el camino por calles que la línea recta
+  lluvia_minima_mm: 1.0      # mm de lluvia desde los que un día cuenta como día con lluvia

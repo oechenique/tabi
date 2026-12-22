@@ -144,6 +144,72 @@ models:
       - name: fecha_carga
         description: Fecha y hora UTC en que se bajó el pronóstico. Sirve para avisar si está viejo.
 
+  - name: gold_clima_historico
+    description: Clima promedio de los últimos 10 años completos por zona y semana del año, una fila por zona H3 de resolución 7 y semana. Usar cuando la fecha queda fuera de gold_clima_zona. Es un promedio histórico, no un pronóstico, y hay que decirlo. Los valores son los del centroide de la celda de resolución 5 que contiene la zona. La clave es h3_res7 + semana.
+    columns:
+      - name: h3_res7
+        description: Id de la zona. Une con gold_clusters_zona y gold_spots. Clave junto con semana.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('gold_clusters_zona')
+                field: h3_res7
+      - name: semana
+        description: Semana del año, de 1 a 52, en bloques de 7 días desde el 1 de enero. La 52 va del 24 al 31 de diciembre. No es la semana ISO. Clave junto con h3_res7.
+        data_tests: [not_null]
+      - name: desde
+        description: Primer día de la semana, como MM-DD.
+        data_tests: [not_null]
+      - name: hasta
+        description: Último día de la semana, como MM-DD.
+        data_tests: [not_null]
+      - name: temperatura_max_promedio_c
+        description: Promedio de las máximas diarias, en grados Celsius.
+        data_tests: [not_null]
+      - name: temperatura_min_promedio_c
+        description: Promedio de las mínimas diarias, en grados Celsius.
+        data_tests: [not_null]
+      - name: dias_con_lluvia_pct
+        description: Porcentaje de días con al menos 1 mm de lluvia sin contar la nieve (var lluvia_minima_mm), de 0 a 100.
+        data_tests: [not_null]
+      - name: dias_con_nieve_pct
+        description: Porcentaje de días en que cayó algo de nieve, de 0 a 100. No dice si se acumuló.
+        data_tests: [not_null]
+      - name: anios_usados
+        description: Cantidad de años con datos que entran en el promedio.
+        data_tests: [not_null]
+
+  - name: gold_clima_historico_mes
+    description: Igual que gold_clima_historico, pero una fila por zona H3 de resolución 7 y mes. Usar cuando se sabe el mes y no la fecha. La clave es h3_res7 + mes.
+    columns:
+      - name: h3_res7
+        description: Id de la zona. Une con gold_clusters_zona y gold_spots. Clave junto con mes.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('gold_clusters_zona')
+                field: h3_res7
+      - name: mes
+        description: Mes, de 1 a 12. Clave junto con h3_res7.
+        data_tests: [not_null]
+      - name: temperatura_max_promedio_c
+        description: Promedio de las máximas diarias, en grados Celsius.
+        data_tests: [not_null]
+      - name: temperatura_min_promedio_c
+        description: Promedio de las mínimas diarias, en grados Celsius.
+        data_tests: [not_null]
+      - name: dias_con_lluvia_pct
+        description: Porcentaje de días con al menos 1 mm de lluvia sin contar la nieve (var lluvia_minima_mm), de 0 a 100.
+        data_tests: [not_null]
+      - name: dias_con_nieve_pct
+        description: Porcentaje de días en que cayó algo de nieve, de 0 a 100. No dice si se acumuló.
+        data_tests: [not_null]
+      - name: anios_usados
+        description: Cantidad de años con datos que entran en el promedio.
+        data_tests: [not_null]
+
   - name: gold_etiqueta
     description: Reglas de etiqueta por tipo de lugar, una fila por regla. Usar para contar qué hacer y qué no antes de visitar un lugar. Si es_ejemplo es verdadero, la regla es de muestra y hay que aclararlo.
     columns:

@@ -647,7 +647,7 @@ fn centroide<'a>(lugares: impl Iterator<Item = &'a Lugar>) -> Option<(f64, f64)>
 }
 
 /// Distancia en línea recta (haversine) entre dos puntos (latitud, longitud) en grados.
-fn km(a: (f64, f64), b: (f64, f64)) -> f64 {
+pub fn km(a: (f64, f64), b: (f64, f64)) -> f64 {
     const RADIO_TIERRA_KM: f64 = 6371.0;
     let (lat_a, lat_b) = (a.0.to_radians(), b.0.to_radians());
     let h = ((lat_b - lat_a) / 2.0).sin().powi(2)
@@ -1066,7 +1066,7 @@ fn texto(fila: &Value, campo: &str) -> Resultado<String> {
         .into())
 }
 
-fn redondear(minutos: f64) -> f64 {
+pub fn redondear(minutos: f64) -> f64 {
     // El + 0.0 evita mostrar -0.0.
     (minutos * 10.0).round() / 10.0 + 0.0
 }

@@ -53,6 +53,22 @@ models:
       - name: fecha_carga
         description: Fecha y hora de carga en UTC, sacada del nombre del archivo.
 
+  - name: bronze_openmeteo_historico
+    description: Clima histórico crudo de Open-Meteo, una fila por archivo de Landing.
+    columns:
+      - name: latitude
+        description: Latitud del punto de grilla que usó Open-Meteo, no la del centroide pedido.
+      - name: longitude
+        description: Longitud del punto de grilla que usó Open-Meteo, no la del centroide pedido.
+      - name: timezone
+        description: Zona horaria de las fechas.
+      - name: daily
+        description: Listas paralelas por día con fecha, temperatura máxima y mínima, precipitación en mm y nevada en cm.
+      - name: archivo_origen
+        description: Ruta del archivo de Landing; incluye la celda H3 de resolución 5.
+      - name: fecha_carga
+        description: Fecha y hora de carga en UTC, sacada del nombre del archivo.
+
   - name: bronze_agente
     description: Turnos crudos del agente, una fila por archivo de Landing. No incluye el texto de los mensajes.
     columns:

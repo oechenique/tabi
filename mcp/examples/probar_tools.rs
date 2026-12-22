@@ -1,6 +1,6 @@
 //! Levanta el servidor MCP por stdio y llama cada tool una vez con Your Name.
 //! Los itinerarios de prueba van a una base temporal, que se borra al final.
-//! Se corre desde la raíz del repo: `cargo build -p mcp && cargo run -p mcp --example probar_tools`.
+//! Se corre desde la raíz del repo: `cargo build -p mcp && cargo run -p mcp --example probar_tools -- <fecha con pronóstico>`.
 
 use std::error::Error;
 
@@ -102,16 +102,25 @@ async fn main() -> Result<(), Box<dyn Error>> {
         traslados["cantidad"], traslados["vecinos"][0]
     );
 
-    let clima = llamar(&cliente, "clima_zona", json!({"h3_res7": zona["h3_res7"]})).await?;
-    println!(
-        "  {} días; el primero: {}",
-        cantidad(&clima["pronostico"]),
-        clima["pronostico"][0]
-    );
+    let hoy = json!({"h3_res7": zona["h3_res7"], "fecha": std::env::args().nth(1).ok_or("falta una fecha con pronóstico, AAAA-MM-DD")?});
+    let clima = llamar(&cliente, "clima_zona", hoy).await?;
+    println!("  {clima}");
+    // Tokio: fecha lejana, época sin año y mes.
+    for cuando in [
+        json!({"fecha": "2030-04-22"}),
+        json!({"fecha": "12-25"}),
+        json!({"mes": 4}),
+    ] {
+        let mut pedido = json!({"latitud": 35.6812, "longitud": 139.7671});
+        for (campo, valor) in cuando.as_object().into_iter().flatten() {
+            pedido[campo] = valor.clone();
+        }
+        println!("  {}", llamar(&cliente, "clima_zona", pedido).await?);
+    }
 
     let pedido = json!({
         "anilist_ids": [obra["anilist_id"]], "dias": 2, "ritmo": "normal",
-        "fecha_inicio": clima["pronostico"][0]["fecha"],
+        "fecha_inicio": clima["clima"]["fecha"],
     });
     let v1 = llamar(&cliente, "armar_itinerario", pedido).await?;
     mostrar_dias(&v1);

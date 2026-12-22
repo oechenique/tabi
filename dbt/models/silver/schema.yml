@@ -83,6 +83,31 @@ models:
       - name: fecha_carga
         description: Fecha y hora UTC de la carga usada, la más reciente de la celda.
 
+  - name: silver_clima_historico
+    description: Clima diario de los últimos 10 años completos, una fila por celda H3 de resolución 5 y fecha. Sale de modelos meteorológicos (reanálisis), no de estaciones. La clave es h3_res5 + fecha.
+    columns:
+      - name: h3_res5
+        description: Celda H3 de resolución 5 para cuyo centroide se pidieron los datos.
+        data_tests: [not_null]
+      - name: fecha
+        description: Día, en hora de Japón.
+        data_tests: [not_null]
+      - name: semana
+        description: Semana del año, de 1 a 52, en bloques de 7 días desde el 1 de enero. La 52 va del 24 al 31 de diciembre. No es la semana ISO.
+        data_tests: [not_null]
+      - name: temperatura_max_c
+        description: Temperatura máxima del día en grados Celsius. Nulo si no hay dato.
+      - name: temperatura_min_c
+        description: Temperatura mínima del día en grados Celsius. Nulo si no hay dato.
+      - name: precipitacion_mm
+        description: Precipitación del día en mm, incluida la nieve como agua. Nulo si no hay dato.
+      - name: nevada_cm
+        description: Nieve caída en el día, en cm. Nulo si no hay dato.
+      - name: lluvia_mm
+        description: Precipitación sin la nieve, en mm. Descuenta la nevada con la equivalencia de Open-Meteo (7 cm de nieve son 10 mm de agua).
+      - name: fecha_carga
+        description: Fecha y hora UTC de la carga usada, la más reciente de la celda.
+
   - name: silver_agente_turnos
     description: Turnos del agente, una fila por mensaje del usuario respondido o fallado.
     columns:
