@@ -188,7 +188,7 @@ impl Tabi {
     }
 
     #[tool(
-        description = "Cambia un itinerario guardado: cancela un día, quita una parada o un spot, o suma una obra (en un día nuevo al final). Usar quitar_parada cuando el usuario quiere sacar una parada o dejar de ir a un lugar: saca todas sus escenas en una sola llamada. Usar quitar_spot solo cuando quiere sacar una escena puntual y seguir pasando por el resto de la parada. Guarda una versión nueva y devuelve el diff contra la anterior: lugares, minutos a pie y km entre días."
+        description = "Cambia un itinerario guardado: cancela un día, quita una parada o un spot, o suma una obra (en un día nuevo al final). Usar quitar_parada cuando el usuario quiere sacar una parada o dejar de ir a un lugar: saca todas sus escenas en una sola llamada. Usar quitar_spot solo cuando quiere sacar una escena puntual y seguir pasando por el resto de la parada. Guarda una versión nueva y devuelve el diff contra la anterior y un resumen de la versión nueva completa: días, paradas de cada día, minutos a pie y excursiones. Con eso alcanza para responder: no llamar a ver_itinerario después de un cambio."
     )]
     async fn replanificar(
         &self,

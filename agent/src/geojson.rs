@@ -35,7 +35,7 @@ fn juntar(valor: &Value, features: &mut Vec<Value>) {
 /// Una feature por parada, si el itinerario trae el detalle de cada día.
 fn juntar_paradas(itinerario: &Value, features: &mut Vec<Value>) {
     for dia in lista(&itinerario["dias"]) {
-        // replanificar devuelve solo la cantidad de paradas: ahí no hay lista.
+        // replanificar no trae dias en la raíz, sino un resumen sin coordenadas: ahí no hay lista.
         for parada in lista(&dia["paradas"]) {
             let imperdible = lista(&parada["escenas"])
                 .iter()

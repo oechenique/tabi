@@ -134,6 +134,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     ] {
         let cambio = llamar(&cliente, "replanificar", evento).await?;
         let diff = &cambio["diff"];
+        println!("  resumen: {}", cambio["resumen"]);
         println!(
             "  v{} {}: entran {}, salen {}, minutos {} -> {} ({}), km entre días {} -> {} ({})",
             cambio["version"],

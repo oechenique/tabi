@@ -442,18 +442,40 @@ pub fn replanificar(p: &Replanificar) -> Resultado<Value> {
         Ok(json!({
             "dia": d.numero,
             "fecha": d.fecha,
-            "paradas": d.paradas.len(),
-            "escenas": d.escenas().count(),
+            "cantidad_paradas": d.paradas.len(),
+            "paradas": d.paradas.iter().map(|x| &x.lugar.nombre).collect::<Vec<_>>(),
             "minutos_a_pie": redondear(d.minutos()),
         }))
     })?;
+    let excursiones: Vec<&Value> = dias
+        .iter()
+        .filter(|d| d["excursion"] == true)
+        .map(|d| &d["dia"])
+        .collect();
+    let avisos: Vec<String> = dias
+        .iter()
+        .filter(|d| d["excursion"] == true)
+        .map(|d| {
+            format!(
+                "El día {} es una excursión, a {} km en línea recta del día anterior; tiempo de tren sin dato. Decirlo en la respuesta.",
+                d["dia"], d["km_desde_dia_anterior"]
+            )
+        })
+        .collect();
+    let resumen = json!({
+        "cantidad_dias": dias.len(),
+        "minutos_a_pie": redondear(nueva.minutos()),
+        "dias_de_excursion": excursiones,
+        "avisos": avisos,
+        "dias": dias,
+    });
     Ok(json!({
         "fuente": "anitabi",
         "aclaracion": ACLARACION,
         "itinerario_id": nueva.itinerario_id,
         "version": nueva.version,
         "cambio": evento,
-        "dias": dias,
+        "resumen": resumen,
         "diff": diff(&anterior, &nueva),
         "costos": "sin dato",
     }))
