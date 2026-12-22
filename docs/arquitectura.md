@@ -129,5 +129,4 @@ Cada turno (API, terminal o eval) se guarda como JSON en `data/landing/agente/`,
 ## Lo que falta
 
 - **Scheduler:** el [ADR 0006](adr/0006-sin-airflow.md) lo prevé dentro de `ingest`, pero todavía no existe. Cada paso se corre a mano.
-- **Docker Compose:** hoy sirve para el front. La imagen `agent` no incluye el binario `mcp`, que el agente levanta como proceso hijo, y la API escucha solo en localhost.
 - **Rutas reales:** los minutos a pie son estimaciones en línea recta hasta sumar OSRM.

@@ -13,7 +13,7 @@ Video corto con cinco mensajes, en una sola conversación y en este orden. Lo qu
    ```bash
    cargo build -p mcp && cargo run -p agent -- serve
    ```
-3. Levantar el front: `docker compose up --no-deps web`, o `python -m http.server 8080 --directory web`.
+3. Levantar el front: `docker compose up --no-deps web`, o `python -m http.server 8080 --directory web`. Con `docker compose up` se levantan juntos la API y el front.
 4. Abrir `http://localhost:8080` en una pestaña nueva: la conversación anterior se guarda por pestaña.
 5. Tener a la vista la terminal de la API: muestra cada tool que se llama. Sirve para un plano corto.
 6. Hacer una pasada completa de prueba. Las respuestas tardaron entre 3 y 15 segundos: esas esperas se cortan en la edición.

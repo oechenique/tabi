@@ -1,8 +1,8 @@
-//! API web del agente (F6a). Escucha solo en 127.0.0.1.
+//! API web del agente (F6a). Por defecto escucha solo en 127.0.0.1.
 
 use std::{
     collections::HashMap,
-    net::Ipv4Addr,
+    net::{IpAddr, Ipv4Addr},
     sync::{Arc, Mutex, PoisonError},
     time::Instant,
 };
@@ -83,6 +83,13 @@ pub async fn servir(
 ) -> Resultado<()> {
     let puerto = u16::try_from(limite("TABI_API_PORT", PUERTO)?)
         .map_err(|_| "TABI_API_PORT tiene que ser un puerto válido, hasta 65535")?;
+    let host = match std::env::var("TABI_API_HOST") {
+        Ok(v) if !v.trim().is_empty() => v
+            .trim()
+            .parse()
+            .map_err(|_| "TABI_API_HOST tiene que ser una IP, por ejemplo 127.0.0.1")?,
+        _ => IpAddr::from(Ipv4Addr::LOCALHOST),
+    };
     let api = Api {
         agente,
         mcp,
@@ -104,7 +111,7 @@ pub async fn servir(
         .layer(cors)
         .with_state(Arc::new(api));
 
-    let escucha = TcpListener::bind((Ipv4Addr::LOCALHOST, puerto))
+    let escucha = TcpListener::bind((host, puerto))
         .await
         .map_err(|e| format!("no se pudo abrir el puerto {puerto}: {e}"))?;
     println!("Tabi · API en http://{}", escucha.local_addr()?);

@@ -98,16 +98,22 @@ cargo run -p ingest -- openmeteo-historico    # slow: it waits when Open-Meteo r
 
 `bronze_agente` reads the turn logs. After your first chat, a plain `dbt build --profiles-dir .` works.
 
-**3. Start the API and the front**, in two terminals:
+**3. Start the API and the front**
 
 ```bash
-cargo build -p mcp && cargo run -p agent -- serve    # API on 127.0.0.1:3000
-docker compose up --no-deps web                      # front on http://localhost:8080
+docker compose up --build    # API on 127.0.0.1:3000, front on http://localhost:8080
 ```
 
-Without Docker, `python -m http.server 8080 --directory web` serves the same front. For a chat in the terminal, use `cargo run -p agent`. For the sample evals, `cargo run -p agent -- eval`.
+The first build is slow: it compiles DuckDB. If Docker is short on memory, run `docker compose build --build-arg CARGO_BUILD_JOBS=2 agent` first. Without Docker, in two terminals:
 
-> Docker Compose only covers the front for now. The API listens on localhost and starts the MCP server as a child process, and the `agent` image does not include that binary yet.
+```bash
+cargo build -p mcp && cargo run -p agent -- serve    # API
+python -m http.server 8080 --directory web           # front
+```
+
+For a chat in the terminal, use `cargo run -p agent`. For the sample evals, `cargo run -p agent -- eval`.
+
+> The `agent` image includes the MCP server, which the agent starts as a child process. Compose does not load the data: do step 2 first.
 
 <details>
 <summary><b>Environment variables</b> (all in <code>.env.example</code>)</summary>
@@ -123,6 +129,7 @@ Without Docker, `python -m http.server 8080 --directory web` serves the same fro
 | `OFFTOPIC_MAX_TOKENS` | Length requested for off-topic replies | 80 |
 | `OPENROUTER_DATA_COLLECTION` | `deny` only uses providers that do not keep the data | `deny` |
 | `TABI_API_PORT` | API port. The front expects 3000 | 3000 |
+| `TABI_API_HOST` | IP the API listens on | `127.0.0.1` |
 | `TABI_API_MAX_SESIONES` | Chat sessions kept in memory | 20 |
 | `PARADAS_TRANQUI` / `_NORMAL` / `_INTENSO` | Stops per day for each pace | 4 / 6 / 9 |
 | `MINUTOS_TRANQUI` / `_NORMAL` / `_INTENSO` | Walking minutes per day for each pace | 60 / 120 / 180 |

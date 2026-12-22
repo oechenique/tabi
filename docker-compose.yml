@@ -1,49 +1,31 @@
-# Tabi · servicios mínimos (F0). Sin lógica de negocio todavía.
-# OSRM (F3) y Ollama (opcional, F5) se suman en sus fases.
+# Tabi. `docker compose up` levanta la API (con el servidor MCP adentro) y el front.
+# ingest, dbt y mcp son comandos de una sola vez: `docker compose run --rm ingest anilist`.
 
 services:
-  ingest:
-    build:
-      context: .
-      args:
-        BIN: ingest
-    volumes:
-      - ./data:/data
-    env_file:
-      - path: .env
-        required: false
-
-  dbt:
-    build:
-      context: ./dbt
-    volumes:
-      - ./dbt:/dbt
-      - ./data:/data
-      - ./public_samples:/public_samples:ro
-    environment:
-      DUCKDB_PATH: /data/tabi.duckdb
-
-  mcp:
-    build:
-      context: .
-      args:
-        BIN: mcp
+  agent:
+    build: .
+    image: tabi
+    entrypoint: ["agent"]
+    command: ["serve"]
+    init: true
     volumes:
       - ./data:/data
       - ./dbt/target:/dbt/target:ro
-    environment:
-      DUCKDB_PATH: /data/tabi.duckdb
-
-  agent:
-    build:
-      context: .
-      args:
-        BIN: agent
+      - ./public_samples:/public_samples:ro
+      # Si no existe, Docker crea la carpeta vacía y se usa public_samples.
+      - ${TABI_PRIVATE_DIR:-./private}:/private:ro
     env_file:
       - path: .env
         required: false
-    depends_on:
-      - mcp
+    environment:
+      DUCKDB_PATH: /data/tabi.duckdb
+      TABI_APP_DUCKDB_PATH: /data/tabi_app.duckdb
+      TABI_PRIVATE_DIR: /private
+      # Dentro del contenedor escucha en todas las interfaces; afuera se publica solo en localhost.
+      TABI_API_HOST: 0.0.0.0
+      TABI_API_PORT: 3000
+    ports:
+      - "127.0.0.1:3000:3000"
 
   web:
     image: nginx:alpine
@@ -53,3 +35,40 @@ services:
       - "8080:80"
     depends_on:
       - agent
+
+  ingest:
+    profiles: [herramientas]
+    build: .
+    image: tabi
+    entrypoint: ["ingest"]
+    volumes:
+      - ./data:/data
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DUCKDB_PATH: /data/tabi.duckdb
+
+  dbt:
+    profiles: [herramientas]
+    build:
+      context: ./dbt
+    volumes:
+      - ./dbt:/dbt
+      - ./data:/data
+      - ./public_samples:/public_samples:ro
+    environment:
+      DUCKDB_PATH: /data/tabi.duckdb
+
+  # Para usar las tools desde otro cliente MCP, por stdio.
+  mcp:
+    profiles: [herramientas]
+    build: .
+    image: tabi
+    entrypoint: ["mcp"]
+    volumes:
+      - ./data:/data
+      - ./dbt/target:/dbt/target:ro
+    environment:
+      DUCKDB_PATH: /data/tabi.duckdb
+      TABI_APP_DUCKDB_PATH: /data/tabi_app.duckdb

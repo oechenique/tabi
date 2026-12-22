@@ -4,3 +4,6 @@ dbt/target/
 dbt/logs/
 .git/
 .env
+.env.*
+private/
+.venv/
