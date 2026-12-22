@@ -1,7 +1,7 @@
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.mjs";
 
 const API = "http://127.0.0.1:3000";
-const JAPON = { center: [138, 37], zoom: 4 };
+const TOKIO = { center: [139.745, 35.68], zoom: 11 };
 
 const $ = (id) => document.getElementById(id);
 const mensajes = $("mensajes");
@@ -183,7 +183,7 @@ const mapa = new maplibregl.Map({
   container: "mapa",
   style: "https://tiles.openfreemap.org/styles/bright",
   attributionControl: { compact: false },
-  ...JAPON,
+  ...TOKIO,
 });
 // Repinta el estilo en tinta, blanco y gris; lo que no está acá lo resuelve el filtro CSS.
 mapa.once("style.load", () => {

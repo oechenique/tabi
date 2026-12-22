@@ -9,7 +9,7 @@ Behind the chat there is a local lakehouse (DuckDB + dbt), an MCP server and API
 
 | Desktop | Mobile |
 |---|---|
-| <img src="docs/design/capturas/escritorio.webp" alt="Tabi on desktop: chat, map with numbered stops, weather and an excursion warning" width="620"> | <img src="docs/design/capturas/mobile.webp" alt="Tabi on mobile" width="190"> |
+| <img src="docs/design/capturas/escritorio.webp" alt="Tabi on desktop: hero, chat and map with numbered stops on one screen" width="620"> | <img src="docs/design/capturas/mobile.webp" alt="Tabi on mobile" width="190"> |
 
 The interface and the agent speak Spanish. Portfolio project, non-commercial.
 

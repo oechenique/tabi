@@ -295,6 +295,41 @@ h1 {
 footer { padding: 14px; text-align: center; font-weight: 700; }
 footer a { color: inherit; }
 
+/* Escritorio: cabecera, hero, chat y mapa entran en una pantalla. El resto queda abajo. */
+@media (min-width: 1280px) {
+  .cabecera { height: 64px; }
+  .cabecera > .dentro { padding-top: 0; }
+  main {
+    /* Lo que queda de la ventana sin la cabecera ni los márgenes. */
+    --pantalla: calc(max(100vh, 620px) - 64px - 3 * var(--hueco));
+    --hero: 36vh;
+    --redactar: 112px;
+    grid-template:
+      "hero hero" var(--hero)
+      "chat mapa" calc(var(--pantalla) - var(--hero) - var(--redactar) - 2 * var(--hueco))
+      "redactar mapa" var(--redactar)
+      "tira tira" auto / 1fr 1fr;
+    min-height: 0;
+  }
+  .hero > .dentro {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: center;
+    align-items: center;
+    justify-items: start;
+    gap: 16px 40px;
+    padding: 12px 40px;
+  }
+  /* Sin caja propia, para que no ocupe una celda de la grilla. */
+  .hero picture { display: contents; }
+  .hero img { object-position: left 60%; }
+  .onomatopeya { grid-row: 1 / 3; font-size: clamp(90px, 16vh, 170px); }
+  h1 { grid-column: 2; align-self: end; max-width: 14em; }
+  .principal { grid-column: 2; align-self: start; padding: 10px 32px; font-size: 22px; }
+  .redactar > .dentro { padding: 26px 16px 8px; }
+  .ritmos { margin-bottom: 8px; }
+}
+
 @media (max-width: 860px) {
   body { padding: 6px; }
   .marca { font-size: 26px; }
