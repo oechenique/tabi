@@ -452,11 +452,12 @@ fn clima_de_fecha(h3_res7: &str, fecha: &str) -> Resultado<Value> {
         )?;
         if let Some(dia) = pronostico.into_iter().next() {
             let mut salida = json!({"tipo": "pronostico", "clima": dia});
-            // El pronóstico no trae nieve: va aparte la del histórico, si hay.
+            // Sin este campo, el modelo puede leer la falta de nieve como que no va a nevar.
+            salida["clima"]["nieve"] = "sin dato en el pronóstico".into();
             if let Ok(semana) = &semana {
                 let clima = &semana["clima"];
-                salida["nieve_historica"] = json!({
-                    "aclaracion": "El pronóstico no trae nieve. Si preguntan por nieve, dar este porcentaje como promedio histórico de esa semana.",
+                salida["clima"]["nieve_historica"] = json!({
+                    "aclaracion": "Promedio histórico de esa semana, no pronóstico. Si preguntan por nieve, decir que el pronóstico no trae ese dato y dar este porcentaje. No concluir si va a nevar o no.",
                     "desde": clima["desde"],
                     "hasta": clima["hasta"],
                     "dias_con_nieve_pct": clima["dias_con_nieve_pct"],

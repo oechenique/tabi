@@ -59,7 +59,8 @@ const ELEMENTOS_HISTORIAL: usize = 3;
 
 // Valores por defecto de los límites que se configuran en .env.
 /// Tokens de salida por llamada. Sin tope, OpenRouter exige saldo para el máximo del modelo.
-const MAX_OUTPUT_TOKENS: u64 = 1500;
+/// 3000 es lo que necesita un itinerario de varios días: con 1500 la respuesta salía cortada.
+const MAX_OUTPUT_TOKENS: u64 = 3000;
 /// Llamadas a tools por pregunta.
 const MAX_TOOL_CALLS: u64 = 8;
 /// Largo de cada mensaje del usuario.

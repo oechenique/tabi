@@ -48,10 +48,10 @@ More detail, in Spanish: [docs/arquitectura.md](docs/arquitectura.md).
 
 ## Engineering highlights
 
-- **Evals from 65% to 22 out of 22.** The first full run passed 13 of 20 cases; the latest passed 22 of 22. Checks are plain code, with no LLM as a judge. Getting there took fixes to the agent and also to a few checks that rejected correct answers, and the suite grew by two cases along the way. It is one run per case, and an LLM can still vary between runs.
+- **Evals from 65% to 23 out of 23.** The first full run passed 13 of 20 cases; the latest passed 23 of 23. Checks are plain code, with no LLM as a judge. Getting there took fixes to the agent and also to a few checks that rejected correct answers, and the suite grew by three cases along the way. It is one run per case, and an LLM can still vary between runs.
 - **Token diet: 63% less input.** Compact tool results and a trimmed history took the same three questions from 68,187 to 24,893 input tokens.
-- **The agent is monitored by its own lakehouse.** Every turn is logged to Landing and ends up in `gold_agente_metricas`. In the latest full run, a turn averaged 8,128 tokens and 6.8 seconds.
-- **Development cost: 3.1 million tokens** over 376 logged turns, evals included (Dec 21–22, 2026, since logging exists). The cost in dollars was not recorded, so it is not stated here.
+- **The agent is monitored by its own lakehouse.** Every turn is logged to Landing and ends up in `gold_agente_metricas`. In the latest full run, a turn averaged 8,118 tokens and 8.8 seconds.
+- **Development cost: 3.5 million tokens** over 414 logged turns, evals included (Dec 21–22, 2026, since logging exists). In dollars, the whole development cost **less than USD 0.25** on OpenRouter, as reported by the author on Dec 22, 2026. The turn logs do not record cost.
 - **Credits are built by code, not by the LLM.** During development the model credited every place in an area to one author when 2 of 22 belonged to others. Now the program matches the places in the answer with the tool data and appends author and link.
 - **Diffs cannot be hallucinated.** Every change saves a new version of the itinerary, and the server computes the difference.
 
@@ -117,7 +117,7 @@ Without Docker, `python -m http.server 8080 --directory web` serves the same fro
 | `LLM_PROVIDER` | `openrouter` or `openai` | `openrouter` |
 | `OPENROUTER_API_KEY` / `OPENAI_API_KEY` | Key of the chosen provider. **Required** | |
 | `LLM_MODEL` | Model id, e.g. `openai/gpt-6-luna` on OpenRouter. **Required** | |
-| `MAX_OUTPUT_TOKENS` | Output tokens per model call | 1500 |
+| `MAX_OUTPUT_TOKENS` | Output tokens per model call. A multi-day itinerary needs 3000: with 1500 the answer can be cut | 3000 |
 | `MAX_TOOL_CALLS` | Tool calls per question | 8 |
 | `MENSAJE_MAX_CARACTERES` | Length of a user message | 1000 |
 | `OFFTOPIC_MAX_TOKENS` | Length requested for off-topic replies | 80 |
@@ -141,7 +141,7 @@ Without Docker, `python -m http.server 8080 --directory web` serves the same fro
 | Public, in this repo | Private, not in this repo |
 |---|---|
 | All the code: ingestion, dbt models, MCP server, agent, API and front | The production system prompt |
-| Sample prompt, 5 sample evals and sample seeds in [`public_samples/`](public_samples/) | The full set of 22 evals |
+| Sample prompt, 5 sample evals and sample seeds in [`public_samples/`](public_samples/) | The full set of 23 evals |
 | ADRs and docs | Downloaded data and databases (you download your own) |
 
 The agent looks for each file in `private/` first and falls back to `public_samples/`, so a clone works without the private part. The eval results above come from the private prompt and evals: with the sample ones, yours will differ.
@@ -150,7 +150,7 @@ The agent looks for each file in `private/` first and falls back to `public_samp
 
 - **Walking minutes are estimates** from straight-line distance, with an assumed speed and detour factor. They are not street routes.
 - **No prices and no train times.** There is no source for them yet, so Tabi says so.
-- **The forecast covers a few days.** Beyond that, Tabi uses the average of the last 10 full years and says it is not a forecast. The forecast has no snow data either.
+- **The forecast covers a few days.** Beyond that, Tabi uses the average of the last 10 full years and says it is not a forecast. The forecast has no snow data either: Tabi says so and gives the historical share of snowy days for that week.
 - **Residential areas are not detected yet**, so their etiquette rules only appear if you ask.
 - **The catalog is small:** 3 works and 217 places.
 - **Safety, scam and must-see content is sample data**, and it is labeled as such.
@@ -163,7 +163,9 @@ The agent looks for each file in `private/` first and falls back to `public_samp
 
 ## Data credits and licenses
 
-Tabi is non-commercial. Each source keeps its own terms:
+**Code:** [AGPL-3.0](LICENSE).
+
+**Data:** the code license does not cover it. Anitabi data, and anything derived from it, stays under its own CC BY-NC-SA 4.0. Tabi is non-commercial, and each source keeps its own terms:
 
 | Source | Used for | Terms |
 |---|---|---|
@@ -171,5 +173,3 @@ Tabi is non-commercial. Each source keeps its own terms:
 | [AniList](https://anilist.co) | Titles, years, studios and genres | [API terms](https://docs.anilist.co/guide/terms-of-use), free for non-commercial use |
 | [Open-Meteo](https://open-meteo.com) | Forecast and historical weather | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Base map, served by [OpenFreeMap](https://openfreemap.org) with [OpenMapTiles](https://openmaptiles.org) | © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
-
-The code has no license file yet.

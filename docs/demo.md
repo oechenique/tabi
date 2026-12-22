@@ -9,12 +9,10 @@ Video corto con cinco mensajes, en una sola conversación y en este orden. Lo qu
    cargo run -p ingest -- openmeteo
    cd dbt && dbt build --profiles-dir . && cd ..
    ```
-2. Levantar la API con más margen de salida. Con el valor por defecto (1500), la respuesta del paso 3 salió cortada en una de las pruebas; con 3000 salió completa.
+2. Levantar la API. Si `.env` define `MAX_OUTPUT_TOKENS`, que sea 3000 o más: con 1500, la respuesta del paso 3 salió cortada en una de las pruebas.
    ```bash
-   cargo build -p mcp
-   MAX_OUTPUT_TOKENS=3000 cargo run -p agent -- serve
+   cargo build -p mcp && cargo run -p agent -- serve
    ```
-   En PowerShell: `$env:MAX_OUTPUT_TOKENS=3000; cargo run -p agent -- serve`
 3. Levantar el front: `docker compose up --no-deps web`, o `python -m http.server 8080 --directory web`.
 4. Abrir `http://localhost:8080` en una pestaña nueva: la conversación anterior se guarda por pestaña.
 5. Tener a la vista la terminal de la API: muestra cada tool que se llama. Sirve para un plano corto.
@@ -91,6 +89,6 @@ Volver al mapa con **Todo** y mostrar el link al repo.
 
 ## Si algo sale distinto
 
-- **La respuesta queda cortada:** revisar que la API se haya levantado con `MAX_OUTPUT_TOKENS=3000`.
+- **La respuesta queda cortada:** revisar que `MAX_OUTPUT_TOKENS` no esté en menos de 3000 en `.env`.
 - **"El agente no pudo responder":** el detalle está en la terminal de la API. Suele ser el crédito o el límite del proveedor.
 - **El paso 3 no avisa de la excursión en el chat:** el aviso de la pantalla aparece igual, porque sale de los datos. Repetir la toma.
