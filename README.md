@@ -1,98 +1,175 @@
-# Tabi 旅 — Travel Anime-Based Itineraries
+<p align="center">
+  <img src="web/assets/hero.webp" alt="Manga-style drawing of a Tokyo street crossing" width="100%">
+</p>
 
-Agente de viajes especializado en **seichi junrei** (聖地巡礼): viajes a Japón para visitar las locaciones reales de anime.
+# Tabi 旅 · Travel Anime-Based Itineraries
 
-Le decís qué obras te gustan, cuántos días tenés y qué presupuesto manejás. Tabi arma el itinerario agrupando spots por zona caminable, estima costos con fuente y fecha, replanifica ante cambios (cancelaciones, lluvia, obras nuevas) mostrando el diff, y te cuenta la etiqueta de cada tipo de lugar. No reserva, no cobra y no inventa precios: lo que no tiene dato lo informa como `sin dato`.
+**Tabi is an AI travel agent that plans trips to the real places in Japan where your favorite anime are set.**
+Behind the chat there is a local lakehouse (DuckDB + dbt), an MCP server and API in Rust, and a rule: the model never makes up a fact.
 
-Es una POC de portfolio: un lakehouse local con DuckDB + dbt, ingesta en Rust y una capa agéntica servida por MCP.
-
-> Estado: **F0 · Scaffold**. Estructura del repo y proyectos vacíos. Todavía no hay ingesta, modelos ni agente.
-
-## Arquitectura en capas
-
-```
-FRONT           Mapa (MapLibre) + chat
-API             Axum (Rust)
-CAPA AGÉNTICA   Agente (crate rig) + servidor MCP en Rust
-                Expone Gold + semántica de dbt (manifest.json)
-GOLD            dbt · modelos listos para el agente
-SILVER          dbt · limpieza, dedupe, contratos, tests
-BRONZE          dbt · tipado + metadatos de carga
-LANDING         archivos crudos inmutables (Parquet / JSON)
-INGESTA         binario Rust con scheduler interno
-```
-
-- **Landing** (`data/landing/`): crudos inmutables tal como llegan de las fuentes. Reprocesables, fuera de git.
-- **Bronze**: tablas tipadas con metadatos de carga.
-- **Silver**: limpieza, dedupe y contratos de datos (tests de dbt).
-- **Gold**: modelos listos para el agente, con descripción en `schema.yml`.
-- **Capa agéntica**: servidor MCP sobre DuckDB que expone Gold y la semántica del `manifest.json` de dbt; agente con `rig` detrás de una API Axum.
-
-Motor: DuckDB (con extensiones spatial y h3). Orquestación sin Airflow: scheduler interno en Rust que dispara `dbt build` al terminar la ingesta. Decisiones en [`docs/adr/`](docs/adr/) y brief completo en [`docs/brief.md`](docs/brief.md).
-
-## Stack
-
-| Pieza | Tecnología |
+| Desktop | Mobile |
 |---|---|
-| Ingesta | Rust + `tokio-cron-scheduler` |
-| Almacenamiento / motor | DuckDB (spatial, h3) |
-| Transformación | dbt con `dbt-duckdb` |
-| Capa agéntica | Servidor MCP en Rust + agente con `rig` |
-| API | Axum (Rust) |
-| LLM | OpenRouter u OpenAI (proveedor y modelo por variable de entorno) u Ollama local |
-| Front | MapLibre + chat |
-| Contenedores | Docker Compose |
+| <img src="docs/design/capturas/escritorio.webp" alt="Tabi on desktop: chat, map with numbered stops, weather and an excursion warning" width="620"> | <img src="docs/design/capturas/mobile.webp" alt="Tabi on mobile" width="190"> |
 
-## Estructura
+The interface and the agent speak Spanish. Portfolio project, non-commercial.
 
-```
-tabi/
-├── Cargo.toml          # workspace Rust: ingest, mcp, agent
-├── docker-compose.yml
-├── docs/               # brief.md y adr/
-├── ingest/             # Rust: binario de ingesta + scheduler
-├── data/landing/       # crudos inmutables (gitignored)
-├── dbt/                # models/{bronze,silver,gold}, tests/
-├── mcp/                # Rust: servidor MCP sobre DuckDB
-├── agent/              # Rust: agente (rig) + API Axum
-├── web/                # mapa + chat
-├── public_samples/     # contenido de ejemplo (ver Open core)
-│   ├── prompts/        # prompt de sistema genérico
-│   ├── evals/          # evals de muestra
-│   └── seeds/          # seeds de ejemplo para dbt
-└── private/            # versión completa: en .gitignore, no se sube
+## Why
+
+Visiting the real locations of an anime has a name in Japan: *seichi junrei* (聖地巡礼), anime pilgrimage. Planning one on your own is intimidating. The places are scattered across maps made by fans, it is hard to tell what fits in a day, there are etiquette rules nobody told you about, and there are scams.
+
+Tabi takes the works you like, the days you have and your pace. It returns walkable days on a map, replans when something changes and shows exactly what changed. When it does not have a fact, it answers `sin dato` ("no data") instead of guessing.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    SRC["AniList · Anitabi · Open-Meteo"] -->|"ingest (Rust)"| LANDING
+    subgraph LAKE["Lakehouse: DuckDB + dbt"]
+        LANDING["Landing<br/>raw JSON files"] --> BRONZE[Bronze] --> SILVER[Silver] --> GOLD[Gold]
+    end
+    GOLD -->|read-only| MCP["Agentic layer<br/>MCP server (Rust)"]
+    MCP <-->|tools| AGENT["Agent (Rust, rig)"]
+    AGENT <--> LLM["LLM<br/>OpenRouter or OpenAI"]
+    AGENT <--> API["API (Axum)"]
+    API <--> WEB["Front<br/>chat + MapLibre map"]
+    AGENT -.->|turn logs| LANDING
 ```
 
-## Cómo levantarlo
+- **Landing:** immutable raw responses, so everything downstream can be rebuilt without downloading again.
+- **Bronze:** typed views over the raw files, with load metadata.
+- **Silver:** deduplicated and cleaned tables, with data tests.
+- **Gold:** the models the agent can see, each one documented for it.
+- **Agentic layer (MCP):** 10 tools over Gold. Planning, walking times and diffs are computed here, not by the model.
+- **Agent:** picks the tools and writes the answer, with limits on tool calls and tokens.
+- **API:** chat sessions, plus the GeoJSON of each trip built from tool results.
+- **Front:** static manga-style page with the chat and the map.
 
-Requisitos: Rust (cargo), Python 3 y Docker.
+More detail, in Spanish: [docs/arquitectura.md](docs/arquitectura.md).
+
+## Engineering highlights
+
+- **Evals from 65% to 22 out of 22.** The first full run passed 13 of 20 cases; the latest passed 22 of 22. Checks are plain code, with no LLM as a judge. Getting there took fixes to the agent and also to a few checks that rejected correct answers, and the suite grew by two cases along the way. It is one run per case, and an LLM can still vary between runs.
+- **Token diet: 63% less input.** Compact tool results and a trimmed history took the same three questions from 68,187 to 24,893 input tokens.
+- **The agent is monitored by its own lakehouse.** Every turn is logged to Landing and ends up in `gold_agente_metricas`. In the latest full run, a turn averaged 8,128 tokens and 6.8 seconds.
+- **Development cost: 3.1 million tokens** over 376 logged turns, evals included (Dec 21–22, 2026, since logging exists). The cost in dollars was not recorded, so it is not stated here.
+- **Credits are built by code, not by the LLM.** During development the model credited every place in an area to one author when 2 of 22 belonged to others. Now the program matches the places in the answer with the tool data and appends author and link.
+- **Diffs cannot be hallucinated.** Every change saves a new version of the itinerary, and the server computes the difference.
+
+## Decisions
+
+Architecture decision records, in Spanish:
+
+| ADR | In one line |
+|---|---|
+| [0001](docs/adr/0001-duckdb-en-vez-de-databricks-snowflake.md) | DuckDB instead of Databricks or Snowflake: same Medallion pattern, no cloud bill. |
+| [0002](docs/adr/0002-landing-separada-de-bronze.md) | Landing is separate from Bronze, so raw data can always be reprocessed. |
+| [0003](docs/adr/0003-dbt-en-las-tres-capas.md) | dbt in all three layers: lineage, tests and docs in one place. |
+| [0004](docs/adr/0004-capa-agentica-sobre-gold-via-mcp.md) | The agent only sees Gold, through MCP, and reads its meaning from the dbt docs. |
+| [0005](docs/adr/0005-rust-para-ingesta-mcp-y-api.md) | Rust for ingestion, MCP server and API: small, fast binaries. |
+| [0006](docs/adr/0006-sin-airflow.md) | No Airflow: a scheduler inside the ingest binary is enough. Not built yet, today each step is run by hand. |
+| [0007](docs/adr/0007-clustering-espacial-con-h3.md) | H3 cells group places into walkable areas. |
+| [0008](docs/adr/0008-itinerarios-versionados.md) | Itineraries are versioned, so a diff is a computation and not an LLM opinion. |
+| [0009](docs/adr/0009-criterio-itinerario.md) | How a day is built: must-see places first, then nearest neighbor within the limits of the pace. |
+
+## How to run
+
+You need Rust, Python 3 and an [OpenRouter](https://openrouter.ai/) or OpenAI API key. Docker is optional. Run everything from the root of the repo.
+
+**1. Configure**
 
 ```bash
-cp .env.example .env          # completar LLM_PROVIDER, la clave de ese proveedor y LLM_MODEL
-
-# Rust
-cargo build
-
-# dbt
+cp .env.example .env    # fill in LLM_MODEL and the key of your provider
 python -m venv .venv
-.venv/Scripts/activate        # Windows (en Linux/macOS: source .venv/bin/activate)
+source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r dbt/requirements.txt
-cd dbt && dbt debug --profiles-dir .
-
-# Todo junto en contenedores
-docker compose up --build
 ```
+
+**2. Load the data.** The order matters: the weather is requested for the areas that dbt finds in the first build.
+
+```bash
+cargo run -p ingest -- anilist
+cargo run -p ingest -- anitabi
+(cd dbt && dbt build --profiles-dir . --exclude bronze_openmeteo+ bronze_openmeteo_historico+ bronze_agente+)
+
+cargo run -p ingest -- openmeteo
+cargo run -p ingest -- openmeteo-historico    # slow: it waits when Open-Meteo rate limits it
+(cd dbt && dbt build --profiles-dir . --exclude bronze_agente+)
+```
+
+`bronze_agente` reads the turn logs. After your first chat, a plain `dbt build --profiles-dir .` works.
+
+**3. Start the API and the front**, in two terminals:
+
+```bash
+cargo build -p mcp && cargo run -p agent -- serve    # API on 127.0.0.1:3000
+docker compose up --no-deps web                      # front on http://localhost:8080
+```
+
+Without Docker, `python -m http.server 8080 --directory web` serves the same front. For a chat in the terminal, use `cargo run -p agent`. For the sample evals, `cargo run -p agent -- eval`.
+
+> Docker Compose only covers the front for now. The API listens on localhost and starts the MCP server as a child process, and the `agent` image does not include that binary yet.
+
+<details>
+<summary><b>Environment variables</b> (all in <code>.env.example</code>)</summary>
+
+| Variable | What it does | Default |
+|---|---|---|
+| `LLM_PROVIDER` | `openrouter` or `openai` | `openrouter` |
+| `OPENROUTER_API_KEY` / `OPENAI_API_KEY` | Key of the chosen provider. **Required** | |
+| `LLM_MODEL` | Model id, e.g. `openai/gpt-6-luna` on OpenRouter. **Required** | |
+| `MAX_OUTPUT_TOKENS` | Output tokens per model call | 1500 |
+| `MAX_TOOL_CALLS` | Tool calls per question | 8 |
+| `MENSAJE_MAX_CARACTERES` | Length of a user message | 1000 |
+| `OFFTOPIC_MAX_TOKENS` | Length requested for off-topic replies | 80 |
+| `OPENROUTER_DATA_COLLECTION` | `deny` only uses providers that do not keep the data | `deny` |
+| `TABI_API_PORT` | API port. The front expects 3000 | 3000 |
+| `TABI_API_MAX_SESIONES` | Chat sessions kept in memory | 20 |
+| `PARADAS_TRANQUI` / `_NORMAL` / `_INTENSO` | Stops per day for each pace | 4 / 6 / 9 |
+| `MINUTOS_TRANQUI` / `_NORMAL` / `_INTENSO` | Walking minutes per day for each pace | 60 / 120 / 180 |
+| `AGRUPAR_METROS` | Places closer than this form one stop | 150 |
+| `EXCURSION_KM` | Distance from which a day is an excursion | 30 |
+| `DUCKDB_PATH` | dbt database | `data/tabi.duckdb` |
+| `TABI_APP_DUCKDB_PATH` | Itineraries database | `data/tabi_app.duckdb` |
+| `TABI_PRIVATE_DIR` | Folder with the private prompt and evals | `private` |
+| `TABI_SEEDS_DIR` | dbt seeds, relative to `dbt/`. Export it in the shell: dbt does not read `.env` | `../public_samples/seeds` |
+| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | Reserved for a local model. Not used yet | |
+
+</details>
 
 ## Open core
 
-Este repo es la base técnica de Tabi: estructura, ingesta, modelos dbt, servidor MCP, API y ADRs, con **datos de muestra** en [`public_samples/`](public_samples/) para que cualquiera pueda levantarlo y ver que funciona. La versión completa (prompt de sistema, seeds curados, set completo de evals, front y datos reales de las fuentes) vive en `private/`, que está en `.gitignore` y no es pública.
+| Public, in this repo | Private, not in this repo |
+|---|---|
+| All the code: ingestion, dbt models, MCP server, agent, API and front | The production system prompt |
+| Sample prompt, 5 sample evals and sample seeds in [`public_samples/`](public_samples/) | The full set of 22 evals |
+| ADRs and docs | Downloaded data and databases (you download your own) |
 
-- Agente: cada archivo se busca primero en `TABI_PRIVATE_DIR` (por defecto `private/`) y, si no está, en `public_samples/`.
-- dbt: los seeds salen siempre de `dbt/seeds_core/` (mapeo de ids entre fuentes) y además de `TABI_SEEDS_DIR` (por defecto `../public_samples/seeds`).
-- Para usar los seeds privados, exportá `TABI_SEEDS_DIR=../private/seeds` en la shell antes de correr dbt.
+The agent looks for each file in `private/` first and falls back to `public_samples/`, so a clone works without the private part. The eval results above come from the private prompt and evals: with the sample ones, yours will differ.
 
-## Fuentes de datos y atribución
+## Honest limitations
 
-Los spots de anime provienen de **Anitabi** (URL oficial: sin dato, se confirma en F1), bajo licencia **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)** (Atribución – No Comercial – Compartir Igual). Tabi es un proyecto no comercial y los datos derivados de Anitabi quedan sujetos a esa licencia: uso no comercial, con atribución y compartiendo bajo la misma licencia.
+- **Walking minutes are estimates** from straight-line distance, with an assumed speed and detour factor. They are not street routes.
+- **No prices and no train times.** There is no source for them yet, so Tabi says so.
+- **The forecast covers a few days.** Beyond that, Tabi uses the average of the last 10 full years and says it is not a forecast. The forecast has no snow data either.
+- **Residential areas are not detected yet**, so their etiquette rules only appear if you ask.
+- **The catalog is small:** 3 works and 217 places.
+- **Safety, scam and must-see content is sample data**, and it is labeled as such.
 
-Otras fuentes previstas: AniList (GraphQL), Open-Meteo, OpenStreetMap (ODbL), OSRM y seeds curados a mano con fuente y fecha por fila.
+## Roadmap
+
+- Real walking routes with OSRM
+- OpenStreetMap land use, to detect residential areas
+- Online deployment
+
+## Data credits and licenses
+
+Tabi is non-commercial. Each source keeps its own terms:
+
+| Source | Used for | Terms |
+|---|---|---|
+| [Anitabi](https://www.anitabi.cn) | Anime locations and their authors | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Data derived from it stays under the same license |
+| [AniList](https://anilist.co) | Titles, years, studios and genres | [API terms](https://docs.anilist.co/guide/terms-of-use), free for non-commercial use |
+| [Open-Meteo](https://open-meteo.com) | Forecast and historical weather | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Base map, served by [OpenFreeMap](https://openfreemap.org) with [OpenMapTiles](https://openmaptiles.org) | © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+
+The code has no license file yet.
