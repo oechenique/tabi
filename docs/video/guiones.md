@@ -53,7 +53,7 @@ El omake, con el costo.
 > Todo corre en una notebook, con herramientas abiertas, y el desarrollo completo costó menos de veinticinco centavos de dólar.
 
 ### 12-cierre
-La portada, con el link en la barra del navegador.
+La portada en una ventana entera de Edge, con el link en la barra y el botón "Empezar a leer".
 > La demo está publicada y el código está en GitHub. Si alguna vez quisiste pararte en esa escena, Tabi te lleva.
 
 ## reel-nieve (9:16)

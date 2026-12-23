@@ -14,7 +14,7 @@ import base64
 import ctypes
 import io
 import json
-import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,7 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from PIL import Image, ImageGrab
+from PIL import Image
 from playwright.sync_api import Error, sync_playwright
 
 DEMO = "https://tabi-agent.vercel.app/demo/"
@@ -33,6 +33,8 @@ PAUSA = 0.45  # la misma que en guion.mjs
 ENTRADA = {"reel-dominio": 0.3, "reel-medallion": 0.3}
 RESPIRO = {"reel-medallion/05-pregunta": 1.6, "reel-medallion/06-cierre": 0.6}
 A_LA_VEZ = 4
+# Para mostrar la barra con la dirección: Chrome pone ahí su aviso de actualización.
+EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 
 RELOJ = """
 (() => {
@@ -308,7 +310,9 @@ def hero(navegador):
         salida = Salida(e, (1920, 1080))
         for _ in range(e.cuadros):
             p = n / (total - 1)
-            salida.cuadro(imagen, (0.5 - 0.03 * p, 0.5 + 0.12 * p, 1 + 0.42 * p))
+            p = p * p * (3 - 2 * p)
+            # Hasta 1,15: la imagen mide 1672 de ancho y más cerca se ve blanda.
+            salida.cuadro(imagen, (0.5 - 0.02 * p, 0.5 + 0.05 * p, 1 + 0.15 * p))
             n += 1
         salida.cerrar()
 
@@ -317,7 +321,7 @@ def portada(navegador):
     pagina = Pagina(navegador)
     pagina.abrir()
     e = Escena("principal", "03-tabi")
-    pagina.grabar(e, camara=[(0, 0.5, 0.5, 1.12), (e.dura, 0.4, 0.5, 1)])
+    pagina.grabar(e)
 
 
 DIA = ".turno.actual .pestanas button"
@@ -470,6 +474,38 @@ def omake(navegador):
     pagina.grabar(e, camara=[(0, *evals, 2.08), (1.3, 0.5, 0.5, 1.05), (t - 0.4, 0.5, 0.5, 1.08), (t + 1, *costo, 2), (e.dura, *costo, 2.08)])
 
 
+def foto_de_ventana(ventana):
+    """El contenido de una ventana aunque otra la tape, sin mirar la pantalla."""
+    u, g, puntero = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), ctypes.c_void_p
+    for funcion in (u.GetWindowDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject):
+        funcion.restype = puntero
+    marco, borde = (ctypes.c_long * 4)(), (ctypes.c_long * 4)()
+    u.GetWindowRect(puntero(ventana), marco)
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(puntero(ventana), 9, borde, 16)  # sin la sombra
+    ancho, alto = marco[2] - marco[0], marco[3] - marco[1]
+    origen = puntero(u.GetWindowDC(puntero(ventana)))
+    destino = puntero(g.CreateCompatibleDC(origen))
+    mapa = puntero(g.CreateCompatibleBitmap(origen, ancho, alto))
+    anterior = puntero(g.SelectObject(destino, mapa))
+    try:
+        # 2 es PW_RENDERFULLCONTENT: incluye lo que dibuja la GPU.
+        if not u.PrintWindow(puntero(ventana), destino, 2):
+            raise RuntimeError("la ventana no entregó su imagen")
+        g.SelectObject(destino, anterior)
+        cabecera = struct.pack("<IiiHHIIiiII", 40, ancho, -alto, 1, 32, 0, 0, 0, 0, 0, 0)
+        pixeles = ctypes.create_string_buffer(ancho * alto * 4)
+        g.GetDIBits(destino, mapa, 0, alto, pixeles, cabecera, 0)
+    finally:
+        g.DeleteObject(mapa)
+        g.DeleteDC(destino)
+        u.ReleaseDC(puntero(ventana), origen)
+    imagen = Image.frombuffer("RGB", (ancho, alto), pixeles.raw, "raw", "BGRX", 0, 1)
+    imagen = imagen.crop((borde[0] - marco[0], borde[1] - marco[1], borde[2] - marco[0], borde[3] - marco[1]))
+    if imagen.convert("L").getextrema()[1] < 50:
+        raise RuntimeError("la imagen de la ventana salió negra")
+    return imagen
+
+
 def ventana_real(programa, ancho, alto, escala, *opciones):
     """Foto de la portada en una ventana real, con un perfil vacío, para que se vea la dirección."""
     u = ctypes.windll.user32
@@ -477,7 +513,7 @@ def ventana_real(programa, ancho, alto, escala, *opciones):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as perfil:
         proceso = subprocess.Popen(
             [programa, f"--user-data-dir={perfil}", *opciones, "--no-first-run", "--no-default-browser-check", "--disable-sync",
-             "--disable-features=Translate", "--lang=es-AR", f"--force-device-scale-factor={escala}", "--window-position=0,0",
+             "--disable-features=Translate,CalculateNativeWinOcclusion", "--lang=es-AR", f"--force-device-scale-factor={escala}", "--window-position=0,0",
              f"--window-size={ancho},{alto}", DEMO]
         )
         try:
@@ -499,21 +535,9 @@ def ventana_real(programa, ancho, alto, escala, *opciones):
                 u.EnumWindows(avisar(mirar), None)
                 time.sleep(0.3)
             if ventana is None:
-                raise RuntimeError("no apareció la ventana de Chrome")
-            # Al frente unos segundos, para capturar solo el rectángulo de esta ventana.
-            u.SetWindowPos(ctypes.c_void_p(ventana), ctypes.c_void_p(-1), 0, 0, 0, 0, 0x0043)
+                raise RuntimeError("no apareció la ventana del navegador")
             time.sleep(4)
-            borde = (ctypes.c_long * 4)()
-            ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(ventana), 9, borde, 16)
-            x0, y0, x1, y1 = max(0, borde[0]), max(0, borde[1]), min(u.GetSystemMetrics(0), borde[2]), min(u.GetSystemMetrics(1), borde[3])
-            u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [ctypes.c_longlong], ctypes.c_void_p
-            u.GetAncestor.restype = ctypes.c_void_p
-            for px in range(x0 + 20, x1 - 20, 60):
-                for py in range(y0 + 20, y1 - 20, 60):
-                    encima = u.GetAncestor(ctypes.c_void_p(u.WindowFromPoint(px | (py << 32))), 2)
-                    if encima != ventana:
-                        raise RuntimeError("hay otra ventana tapando la de la demo: no se captura")
-            imagen = ImageGrab.grab(bbox=(x0, y0, x1, y1)).convert("RGB")
+            imagen = foto_de_ventana(ventana)
         finally:
             subprocess.run(["taskkill", "/PID", str(proceso.pid), "/T", "/F"], capture_output=True)
             time.sleep(1)
@@ -522,12 +546,12 @@ def ventana_real(programa, ancho, alto, escala, *opciones):
 
 def cierre(navegador):
     e = Escena("principal", "12-cierre")
-    imagen = ventana_real(r"C:\Program Files\Google\Chrome\Application\chrome.exe", 1280, 720, 1.5)
+    imagen = ventana_real(EDGE, 1280, 720, 1.5, "--guest")
     imagen.save(MEDIA / "capturas/principal/12-cierre.png")
     salida = Salida(e, (1920, 1080))
     for n in range(e.cuadros):
-        # Arranca ya acercada a la dirección: el botón de actualizar Chrome queda fuera de cuadro.
-        salida.cuadro(imagen, camara_en([(0, 0, 0, 1.14), (e.dura, 0, 0, 1.2)], n / CUADROS))
+        # Quieta: se ve la ventana entera, con la dirección y el botón.
+        salida.cuadro(imagen, PLANO[0][1:])
     salida.cerrar()
 
 
@@ -669,7 +693,7 @@ def panel(navegador, e, salida, desde):
 def portada_vertical(navegador):
     """La portada en una ventana de 1080x1920, más alta que la pantalla: la barra sale de una ventana
     real de Edge (Chrome muestra ahí su aviso de actualización) y la página, de la misma dirección al mismo ancho y escala. Como invitado: si no, Edge muestra la cuenta de Windows."""
-    ventana = ventana_real(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", 540, 500, 2, "--guest")
+    ventana = ventana_real(EDGE, 540, 500, 2, "--guest")
     # La página empieza donde el borde blanco ocupa toda la fila.
     barra = next(
         y for y in range(60, ventana.height)
