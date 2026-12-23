@@ -8,7 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { CUADROS, MEDIA, PAUSA, piezas } from "./guion.mjs";
+import { CUADROS, ENTRADA, MEDIA, PAUSA, piezas } from "./guion.mjs";
 
 const registro = JSON.parse(readFileSync(`${MEDIA}/audio/registro.json`, "utf8"));
 
@@ -40,20 +40,21 @@ for (const { pieza, vertical, escenas } of piezas()) {
   for (const [i, { id }] of escenas.entries()) {
     const captura = `${MEDIA}/capturas/${pieza}/${id}.mp4`;
     const voz = registro[`${pieza}/${id}`].duracion;
-    const esperados = Math.round((voz + PAUSA) * CUADROS);
+    const entrada = i === 0 ? (ENTRADA[pieza] ?? 0) : 0;
+    const esperados = Math.round((entrada + voz + PAUSA) * CUADROS);
     const cuadros = Number(
       execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=nb_frames", "-of", "csv=p=0", captura]),
     );
     if (cuadros !== esperados) throw new Error(`${captura}: ${cuadros} cuadros y el audio pide ${esperados}. Hay que volver a grabarla.`);
     const dura = cuadros / CUADROS;
     entradas.push("-i", `${MEDIA}/audio/${pieza}/${id}.mp3`);
-    filtros.push(`[${i}:a]aresample=48000,apad,atrim=0:${dura.toFixed(6)}[a${i}]`);
+    filtros.push(`[${i}:a]aresample=48000,adelay=${entrada * 1000}:all=1,apad,atrim=0:${dura.toFixed(6)}[a${i}]`);
 
     const t = JSON.parse(readFileSync(`${MEDIA}/audio/${pieza}/${id}.json`, "utf8"));
     for (const [desde, hasta] of partir(t.characters, vertical ? 42 : 80)) {
       subtitulos.push({
-        desde: inicio + t.character_start_times_seconds[desde],
-        hasta: inicio + Math.min(dura, t.character_end_times_seconds[hasta - 1] + 0.15),
+        desde: inicio + entrada + t.character_start_times_seconds[desde],
+        hasta: inicio + Math.min(dura, entrada + t.character_end_times_seconds[hasta - 1] + 0.15),
         texto: t.characters.slice(desde, hasta).join("").trim(),
       });
     }

@@ -6,6 +6,8 @@ export const MEDIA = "media";
 /** Aire después de cada párrafo, en segundos. Es parte de la escena. */
 export const PAUSA = 0.45;
 export const CUADROS = 30;
+/** Silencio antes de la primera palabra de una pieza, en segundos. También está en grabar.py. */
+export const ENTRADA = { "reel-dominio": 0.3 };
 
 export function piezas() {
   const salida = [];

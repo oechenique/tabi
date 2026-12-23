@@ -28,6 +28,7 @@ DEMO = "https://tabi-agent.vercel.app/demo/"
 MEDIA = Path("media")
 CUADROS = 30
 PAUSA = 0.45  # la misma que en guion.mjs
+ENTRADA = {"reel-dominio": 0.3}  # el mismo que en guion.mjs
 A_LA_VEZ = 4
 
 RELOJ = """
@@ -73,7 +74,8 @@ class Escena:
     def __init__(self, pieza, nombre):
         self.pieza, self.nombre = pieza, nombre
         registro = json.loads((MEDIA / "audio/registro.json").read_text(encoding="utf-8"))
-        self.cuadros = round((registro[f"{pieza}/{nombre}"]["duracion"] + PAUSA) * CUADROS)
+        self.entrada = ENTRADA.get(pieza, 0) if nombre.startswith("01-") else 0
+        self.cuadros = round((self.entrada + registro[f"{pieza}/{nombre}"]["duracion"] + PAUSA) * CUADROS)
         self.tiempos = json.loads((MEDIA / f"audio/{pieza}/{nombre}.json").read_text(encoding="utf-8"))
 
     @property
@@ -83,7 +85,7 @@ class Escena:
     def al_decir(self, frase):
         """Segundo en que la voz empieza a decir esa frase."""
         lugar = "".join(self.tiempos["characters"]).index(frase)
-        return self.tiempos["character_start_times_seconds"][lugar]
+        return self.entrada + self.tiempos["character_start_times_seconds"][lugar]
 
 
 class Salida:
