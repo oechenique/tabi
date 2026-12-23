@@ -576,7 +576,7 @@ def reel_dominio(navegador):
     e = Escena("reel-dominio", "01-shibuya")
     pagina.grabar(e, [(e.dura - 0.2, pagina.completar), (e.al_decir("Pero sí") + 0.4, lambda: pagina.centrar(".turno.actual .mapa", 1100))])
     e = Escena("reel-dominio", "02-recorrido")
-    mapa, credito = e.al_decir("Me armó") - 0.3, e.al_decir("y el crédito")
+    mapa, credito = e.al_decir("Me armó") - 0.3, e.al_decir("y su fuente")
     pagina.grabar(
         e,
         [
@@ -587,8 +587,8 @@ def reel_dominio(navegador):
         ],
         ritmo=1.0,
     )
-    e = Escena("reel-dominio", "03-cambio")
-    pagina.grabar(e, [(0, lambda: pagina.centrar(".turno.actual .mapa", 700)), (0.8, lambda: pagina.tocar(DIA, 1)), (e.al_decir("y me dice"), lambda: pagina.tocar(DIA, 2))])
+    e = Escena("reel-dominio", "03-dias")
+    pagina.grabar(e, [(0, lambda: pagina.centrar(".turno.actual .mapa", 700)), (0.8, lambda: pagina.tocar(DIA, 1)), (e.al_decir("para caminar"), lambda: pagina.tocar(DIA, 2))])
     e = Escena("reel-dominio", "04-tabi")
     pagina.grabar(e, [(0.1, lambda: pagina.tocar(DIA, 0))], camara=[(0, 0.5, 0.5, 1), (e.dura, 0.5, 0.48, 1.06)])
 

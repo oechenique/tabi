@@ -4,7 +4,7 @@ Tres piezas con narración en off y capturas de la [demo publicada](https://tabi
 
 Este archivo es la fuente de los scripts de `tools/video/`: cada `###` es una escena, su línea `>` es lo que dice la voz y la duración de ese audio define la de la escena.
 
-Dos frases cambiaron respecto del guion original, para que la voz coincida con lo que se ve en la demo: las evals aprobadas son el 96 % (24 de 25 en la última corrida completa) y la nieve es el 3,8 % de los días, el valor del capítulo 1.3.
+Algunas frases cambiaron respecto del guion original, para que la voz coincida con lo que se ve en la demo: las evals aprobadas son el 96 % (24 de 25 en la última corrida completa) y la nieve es el 3,8 % de los días, el valor del capítulo 1.3. En el reel de Shibuya, la voz habla de la fuente citada y de los días, que es lo que muestra el capítulo 1.2.
 
 ## principal (16:9)
 
@@ -82,11 +82,11 @@ Capítulo 1.2 en mobile, página 1.
 
 ### 02-recorrido
 Página 2: la respuesta, los pins cayendo en Shibuya y los créditos.
-> Le pedí a mi agente un viaje por los lugares de Jujutsu Kaisen. Me armó el recorrido por zona, con cada escena en el mapa y el crédito de quien encontró cada lugar.
+> Le pedí a mi agente un viaje por los lugares de Jujutsu Kaisen. Me armó el recorrido por zona, con cada escena en el mapa y su fuente citada.
 
-### 03-cambio
+### 03-dias
 El mapa, día por día.
-> Y si cambio de plan, lo rearma y me dice qué gano y qué pierdo.
+> Y lo organiza día por día, para caminar menos.
 
 ### 04-tabi
 El viaje completo en el mapa.
