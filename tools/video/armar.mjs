@@ -8,7 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { CUADROS, ENTRADA, MEDIA, PAUSA, piezas } from "./guion.mjs";
+import { CUADROS, ENTRADA, MEDIA, PAUSA, RESPIRO, piezas } from "./guion.mjs";
 
 const registro = JSON.parse(readFileSync(`${MEDIA}/audio/registro.json`, "utf8"));
 
@@ -41,7 +41,7 @@ for (const { pieza, vertical, escenas } of piezas()) {
     const captura = `${MEDIA}/capturas/${pieza}/${id}.mp4`;
     const voz = registro[`${pieza}/${id}`].duracion;
     const entrada = i === 0 ? (ENTRADA[pieza] ?? 0) : 0;
-    const esperados = Math.round((entrada + voz + PAUSA) * CUADROS);
+    const esperados = Math.round((entrada + voz + PAUSA + (RESPIRO[`${pieza}/${id}`] ?? 0)) * CUADROS);
     const cuadros = Number(
       execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=nb_frames", "-of", "csv=p=0", captura]),
     );

@@ -19,8 +19,8 @@ import { MEDIA, piezas } from "./guion.mjs";
 const { ELEVENLABS_API_KEY: clave, ELEVENLABS_VOICE_ID: voz } = process.env;
 if (!clave || !voz) throw new Error("Faltan ELEVENLABS_API_KEY y ELEVENLABS_VOICE_ID en el entorno.");
 const MODELO = "eleven_multilingual_v2";
-// Escenas con ajustes propios; las demás usan los de la voz. El valor por defecto de la API es 0,5.
-const AJUSTES = { "reel-dominio/01-shibuya": { stability: 0.65 } };
+// Escenas o piezas con ajustes propios; las demás usan los de la voz. El valor por defecto de la API es 0,5.
+const AJUSTES = { "reel-dominio/01-shibuya": { stability: 0.65 }, "reel-medallion": { stability: 0.65 } };
 const [soloEscena, cuantas, elegida] = process.argv.slice(2);
 
 const rutaRegistro = `${MEDIA}/audio/registro.json`;
@@ -31,7 +31,7 @@ for (const { pieza, escenas } of piezas()) {
   for (const [i, { id, texto }] of escenas.entries()) {
     const base = `${MEDIA}/audio/${pieza}/${id}`;
     const escena = `${pieza}/${id}`;
-    const ajustes = AJUSTES[escena];
+    const ajustes = AJUSTES[escena] ?? AJUSTES[pieza];
     const hash = createHash("sha256").update(JSON.stringify([voz, MODELO, texto, ajustes].filter(Boolean))).digest("hex");
     if (soloEscena ? soloEscena !== escena : existsSync(`${base}.mp3`) && registro[escena]?.hash === hash) continue;
     if (cuantas === "usar") {

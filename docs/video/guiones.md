@@ -91,3 +91,31 @@ El mapa, día por día.
 ### 04-tabi
 El viaje completo en el mapa.
 > Se llama Tabi. Link en mi perfil.
+
+## reel-medallion (9:16)
+
+Usa un diagrama propio, `tools/video/capas.html`, dibujado cuadro por cuadro. La conversación del panel es real, pero no está en la demo publicada: la graba `tools/video/conversacion.mjs`.
+
+### 01-chico
+Bronze, Silver y Gold se apilan; en "dos capas" aparecen Landing y la capa agéntica, en bermellón.
+> El clásico Medallion de bronce, plata y oro quedó chico. Le sumé dos capas.
+
+### 02-landing
+Queda solo Landing, con los archivos crudos que le caen encima.
+> Abajo, una capa de aterrizaje: los datos crudos llegan tal cual y nunca se tocan. Si algo sale mal, se reprocesa todo desde ahí.
+
+### 03-medallion
+Bronze, Silver y Gold caen de a una, cuando la voz las nombra.
+> En el medio, el Medallion de siempre, con dbt en las tres capas: tipado en bronce, limpieza y contratos de datos en plata, y modelos listos para usar en oro.
+
+### 04-agentica
+Cae la capa agéntica (MCP) y el agente se sube arriba de todo.
+> Y arriba, la capa nueva: la capa agéntica. En re:Invent, AWS presentó su capa de contexto para agentes. Yo armé mi versión abierta: un servidor MCP en Rust que le da al agente los datos de oro junto con su significado, que sale gratis de la documentación de dbt.
+
+### 05-pregunta
+El agente y, en "lo pregunta", el panel "Detrás de escena" con la llamada a `describir_datos`.
+> El agente no adivina qué hay en las tablas: lo pregunta.
+
+### 06-cierre
+La pila completa y, en "Se llama Tabi", la portada con el link en la barra del navegador.
+> Todo corre en una notebook, con DuckDB, dbt y Rust. Se llama Tabi y el código está en GitHub.

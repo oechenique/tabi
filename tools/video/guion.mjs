@@ -7,7 +7,9 @@ export const MEDIA = "media";
 export const PAUSA = 0.45;
 export const CUADROS = 30;
 /** Silencio antes de la primera palabra de una pieza, en segundos. También está en grabar.py. */
-export const ENTRADA = { "reel-dominio": 0.3 };
+export const ENTRADA = { "reel-dominio": 0.3, "reel-medallion": 0.3 };
+/** Aire extra al final de una escena, para que se llegue a leer lo que muestra. También en grabar.py. */
+export const RESPIRO = { "reel-medallion/05-pregunta": 1.6, "reel-medallion/06-cierre": 0.6 };
 
 export function piezas() {
   const salida = [];

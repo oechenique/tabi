@@ -10,6 +10,7 @@ Desde la raíz del repo, después de narrar.mjs (necesita playwright, pillow y C
     python tools/video/grabar.py your-name       # solo esa toma
 """
 
+import base64
 import ctypes
 import io
 import json
@@ -22,13 +23,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageGrab
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 DEMO = "https://tabi-agent.vercel.app/demo/"
 MEDIA = Path("media")
 CUADROS = 30
 PAUSA = 0.45  # la misma que en guion.mjs
-ENTRADA = {"reel-dominio": 0.3}  # el mismo que en guion.mjs
+# Los mismos que en guion.mjs.
+ENTRADA = {"reel-dominio": 0.3, "reel-medallion": 0.3}
+RESPIRO = {"reel-medallion/05-pregunta": 1.6, "reel-medallion/06-cierre": 0.6}
 A_LA_VEZ = 4
 
 RELOJ = """
@@ -75,7 +78,8 @@ class Escena:
         self.pieza, self.nombre = pieza, nombre
         registro = json.loads((MEDIA / "audio/registro.json").read_text(encoding="utf-8"))
         self.entrada = ENTRADA.get(pieza, 0) if nombre.startswith("01-") else 0
-        self.cuadros = round((self.entrada + registro[f"{pieza}/{nombre}"]["duracion"] + PAUSA) * CUADROS)
+        aire = PAUSA + RESPIRO.get(f"{pieza}/{nombre}", 0)
+        self.cuadros = round((self.entrada + registro[f"{pieza}/{nombre}"]["duracion"] + aire) * CUADROS)
         self.tiempos = json.loads((MEDIA / f"audio/{pieza}/{nombre}.json").read_text(encoding="utf-8"))
 
     @property
@@ -133,6 +137,18 @@ def camara_en(claves, t):
 PLANO = [(0, 0.5, 0.5, 1)]
 
 
+def captura(cdp):
+    """El cuadro que se ve en la pestaña. Con varias tomas a la vez, Chrome a veces no puede: se reintenta."""
+    for intento in range(5):
+        try:
+            datos = cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 94, "optimizeForSpeed": True})
+            return Image.open(io.BytesIO(base64.b64decode(datos["data"]))).convert("RGB")
+        except Error:
+            if intento == 4:
+                raise
+            time.sleep(0.3)
+
+
 class Pagina:
     """Una pestaña de la demo con el reloj en nuestras manos."""
 
@@ -170,8 +186,10 @@ class Pagina:
                 p.wait_for_timeout(500)
         p.close()
 
-    def abrir(self, hash=""):
+    def abrir(self, hash="", preparar=None):
         self.p = self.contexto.new_page()
+        if preparar:
+            preparar(self.p)
         self.p.add_init_script(RELOJ)
         self.p.clock.install(time=1_800_000_000)
         self.p.on("pageerror", lambda e: print("ERROR en la página:", e, flush=True))
@@ -201,10 +219,7 @@ class Pagina:
             time.sleep(0.06)
 
     def foto(self):
-        import base64
-
-        datos = self.cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 94, "optimizeForSpeed": True})
-        return Image.open(io.BytesIO(base64.b64decode(datos["data"]))).convert("RGB")
+        return captura(self.cdp)
 
     def tocar(self, selector, n=0):
         self.p.evaluate("([s, n]) => document.querySelectorAll(s)[n].click()", [selector, n])
@@ -491,17 +506,15 @@ def omake(navegador):
     pagina.grabar(e, camara=[(0, *evals, 2.08), (1.3, 0.5, 0.5, 1.05), (t - 0.4, 0.5, 0.5, 1.08), (t + 1, *costo, 2), (e.dura, *costo, 2.08)])
 
 
-def cierre(navegador):
-    """La portada en una ventana real de Chrome, con un perfil vacío, para que se vea la dirección."""
-    e = Escena("principal", "12-cierre")
-    chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+def ventana_real(programa, ancho, alto, escala, *opciones):
+    """Foto de la portada en una ventana real, con un perfil vacío, para que se vea la dirección."""
     u = ctypes.windll.user32
     u.SetProcessDPIAware()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as perfil:
         proceso = subprocess.Popen(
-            [chrome, f"--user-data-dir={perfil}", "--no-first-run", "--no-default-browser-check", "--disable-sync",
-             "--disable-features=Translate", "--lang=es-AR", "--force-device-scale-factor=1.5", "--window-position=0,0",
-             "--window-size=1280,720", DEMO]
+            [programa, f"--user-data-dir={perfil}", *opciones, "--no-first-run", "--no-default-browser-check", "--disable-sync",
+             "--disable-features=Translate", "--lang=es-AR", f"--force-device-scale-factor={escala}", "--window-position=0,0",
+             f"--window-size={ancho},{alto}", DEMO]
         )
         try:
             ventana = None
@@ -540,6 +553,12 @@ def cierre(navegador):
         finally:
             subprocess.run(["taskkill", "/PID", str(proceso.pid), "/T", "/F"], capture_output=True)
             time.sleep(1)
+    return imagen
+
+
+def cierre(navegador):
+    e = Escena("principal", "12-cierre")
+    imagen = ventana_real(r"C:\Program Files\Google\Chrome\Application\chrome.exe", 1280, 720, 1.5)
     imagen.save(MEDIA / "capturas/principal/12-cierre.png")
     salida = Salida(e, (1920, 1080))
     for n in range(e.cuadros):
@@ -595,7 +614,119 @@ def reel_dominio(navegador):
     pagina.grabar(e, [(0.1, lambda: pagina.tocar(DIA, 0))], camara=[(0, 0.5, 0.5, 1), (e.dura, 0.5, 0.48, 1.06)])
 
 
+MEDALLION = ["01-chico", "02-landing", "03-medallion", "04-agentica", "05-pregunta", "06-cierre"]
+
+
+def momentos():
+    """En qué segundo del reel empieza cada escena y dice la voz cada cosa."""
+    escenas = {n[:2]: Escena("reel-medallion", n) for n in MEDALLION}
+    inicio, t = {}, 0
+    for n, e in escenas.items():
+        inicio[n] = t
+        t += e.dura
+    dice = lambda n, frase: inicio[n] + escenas[n].al_decir(frase)
+    m = {
+        "bronce1": dice("01", "bronce"), "plata1": dice("01", "plata"), "oro1": dice("01", "oro quedó"),
+        "dosCapas": dice("01", "dos capas"), "inicio2": inicio["02"], "landing": dice("02", "capa de"),
+        "crudos": dice("02", "los datos crudos"), "nuncaSeTocan": dice("02", "nunca"), "reprocesa": dice("02", "se reprocesa"),
+        "medallion": inicio["03"], "dbt": dice("03", "dbt"), "bronce": dice("03", "bronce"), "plata": dice("03", "plata"),
+        "oro": dice("03", "oro"), "agentica": dice("04", "capa agéntica"), "nube": dice("04", "En re:Invent"),
+        "propia": dice("04", "Yo armé"), "mcp": dice("04", "MCP"),
+        "agente": dice("04", "agente los"), "datosDeOro": dice("04", "datos de oro"), "significado": dice("04", "su significado"),
+        "documentacion": dice("04", "la documentación"), "inicio5": inicio["05"], "noAdivina": dice("05", "no adivina"),
+        "tablas": dice("05", "qué hay"), "pregunta": dice("05", "lo pregunta"), "inicio6": inicio["06"], "portada": dice("06", "Se llama") - 0.1, "fin": t,
+    }
+    return inicio, m
+
+
+def abrir_diagrama(navegador):
+    """capas.html con las tipografías de la demo, servido desde el repo sin levantar un servidor."""
+    p = navegador.new_page(viewport={"width": 540, "height": 960}, device_scale_factor=2)
+    p.on("pageerror", lambda error: print("ERROR en el diagrama:", error, flush=True))
+    p.route("http://tabi.local/**", lambda ruta: ruta.fulfill(path=ruta.request.url.removeprefix("http://tabi.local/")))
+    p.goto("http://tabi.local/tools/video/capas.html")
+    p.cdp = p.context.new_cdp_session(p)
+    p.evaluate("document.fonts.load('60px Titulos', 'aドン').then(() => document.fonts.ready)")
+    return p
+
+
+def cuadro_del_diagrama(p, t, m):
+    p.evaluate("([t, m]) => dibujar(t, m)", [t, m])
+    return captura(p.cdp)
+
+
+def preparar_conversacion(p):
+    """Suma a la demo publicada, solo en esta pestaña, la conversación de conversacion.mjs."""
+    codigo = (
+        (Path("web/demo/demo.js")).read_text(encoding="utf-8")
+        .replace('"fuera-de-tema"];', '"fuera-de-tema", "datos"];')
+        .replace("const TOOLS = {", 'const TOOLS = {\n  describir_datos: "Lee qué significa cada tabla y cada columna.",')
+    )
+    p.route("**/demo/demo.js", lambda ruta: ruta.fulfill(body=codigo, content_type="text/javascript; charset=utf-8"))
+    p.route("**/demo/datos.json", lambda ruta: ruta.fulfill(path=MEDIA / "demo-local/datos.json", content_type="application/json"))
+
+
+def medallion(numero):
+    def tomar_escena(navegador):
+        inicio, m = momentos()
+        e = Escena("reel-medallion", next(n for n in MEDALLION if n.startswith(numero)))
+        corte = {"05": m["pregunta"] - 0.05, "06": m["portada"]}.get(numero, m["fin"])
+        hasta = min(e.cuadros, round((corte - inicio[numero]) * CUADROS))
+        diagrama_abierto = abrir_diagrama(navegador)
+        salida = Salida(e, (1080, 1920))
+        for n in range(hasta):
+            salida.cuadro(cuadro_del_diagrama(diagrama_abierto, inicio[numero] + n / CUADROS, m), PLANO[0][1:])
+        if numero == "05":
+            panel(navegador, e, salida, hasta)
+        if numero == "06":
+            imagen = portada_vertical(navegador)
+            for n in range(hasta, e.cuadros):
+                p = (n - hasta) / (e.cuadros - hasta)
+                salida.cuadro(imagen, (0.5, 0, 1 + 0.05 * p))
+        salida.cerrar()
+
+    return tomar_escena
+
+
+def panel(navegador, e, salida, desde):
+    """Detrás de escena, con la llamada a describir_datos."""
+    pagina = Pagina(navegador, vertical=True)
+    pagina.abrir("datos", preparar_conversacion)
+    pagina.hasta_pagina(1)
+    pagina.tocar("#escena")
+    pagina.pasar(0.5)
+    pagina.centrar(".turno.actual .escena", 300)
+    pagina.pasar(0.8)
+    _, y = pagina.punto(".turno.actual .escena .tools")
+    t = desde / CUADROS
+    pagina.grabar(e, camara=[(t, 0.5, 0.5, 1), (e.dura, 0.5, y, 1.04)], salida=salida, desde=desde)
+
+
+def portada_vertical(navegador):
+    """La portada en una ventana de 1080x1920, más alta que la pantalla: la barra sale de una ventana
+    real de Edge (Chrome muestra ahí su aviso de actualización) y la página, de la misma dirección al mismo ancho y escala. Como invitado: si no, Edge muestra la cuenta de Windows."""
+    ventana = ventana_real(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", 540, 500, 2, "--guest")
+    # La página empieza donde el borde blanco ocupa toda la fila.
+    barra = next(
+        y for y in range(60, ventana.height)
+        if all(min(ventana.getpixel((x, y))) > 250 for x in range(40, ventana.width - 60, 9))
+    )
+    ancho = ventana.width
+    escala = ancho / 1080
+    p = navegador.new_page(viewport={"width": 540, "height": round((1920 - barra / escala) / 2)}, device_scale_factor=2)
+    p.goto(DEMO)
+    p.evaluate("document.fonts.ready")
+    p.wait_for_timeout(1500)
+    imagen = Image.new("RGB", (1080, 1920), "white")
+    tira = ventana.crop((0, 0, ancho, barra)).resize((1080, round(barra / escala)), Image.LANCZOS)
+    imagen.paste(tira, (0, 0))
+    imagen.paste(Image.open(io.BytesIO(p.screenshot())).convert("RGB"), (0, tira.height))
+    imagen.save(MEDIA / "capturas/reel-medallion/06-cierre.png")
+    return imagen
+
+
 TOMAS = {
+    **{f"medallion-{n[:2]}": medallion(n[:2]) for n in MEDALLION},
     "your-name": your_name, "cancelar": cancelar, "yuru-camp": yuru_camp, "ingenieria": ingenieria, "reel-dominio": reel_dominio, "reel-nieve": reel_nieve,
     "omake": omake, "nieve": nieve, "hero": hero, "portada": portada, "fuera-de-tema": fuera_de_tema, "cierre": cierre,
 }
@@ -623,4 +754,4 @@ if __name__ == "__main__":
         tomar(pedidas[0])
     else:
         with ThreadPoolExecutor(A_LA_VEZ) as grupo:
-            sys.exit(any(grupo.map(aparte, pedidas)))
+            sys.exit(any(list(grupo.map(aparte, pedidas))))
