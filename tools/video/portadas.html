@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Portadas de los videos de Tabi</title>
+<!-- Las cuatro portadas; portadas.py muestra una por vez y la guarda en media/portadas/.
+     Solo usa recursos del repo: hero, logo, tipografía, diagrama de capas y el mapa de la demo.
+     .centro marca lo que tiene que sobrevivir al recorte 3:4 de la grilla del perfil. -->
+<link rel="stylesheet" href="/web/base.css">
+<style>
+  @font-face { font-family: "Dela Gothic One"; src: url(/web/assets/fuentes/dela-gothic-titulos.woff2); }
+  /* El nombre que usa capas.html. */
+  @font-face { font-family: Titulos; src: url(/web/assets/fuentes/dela-gothic-titulos.woff2); }
+  body { padding: 0; }
+  .portada { position: relative; display: none; overflow: hidden; background: var(--papel); font-family: var(--titulos); }
+  .portada.actual { display: block; }
+  .portada::after { content: ""; position: absolute; inset: 0; border: 12px solid var(--tinta); }
+  .portada > * { position: absolute; }
+  .ancha { width: 1280px; height: 720px; }
+  .alta { width: 1080px; height: 1920px; }
+  .fondo { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  .titulo { margin: 0; font-weight: 400; line-height: 1.08; white-space: nowrap; transform: skewX(-6deg); --contorno: 13; --borde-letra: var(--papel); }
+  .titulo span { display: block; }
+  .sonido { line-height: 1; letter-spacing: -0.08em; white-space: nowrap; --contorno: 13; --borde-letra: var(--papel); }
+  .firma { display: flex; align-items: center; gap: 16px; padding: 10px 24px; border: 6px solid var(--tinta); background: var(--papel); }
+  .firma .logo { align-self: center; width: 108px; }
+  .firma .marca { font-size: 50px; line-height: 1.25; }
+  .centro { left: 60px; right: 60px; top: 285px; height: 1350px; display: flex; flex-direction: column; align-items: center; }
+  .centro > .firma { margin-bottom: 44px; }
+  .rayos { inset: 0; background: var(--velocidad); mask-image: radial-gradient(ellipse 62% 48% at center, transparent 70%, #000 130%); }
+
+  /* Video principal */
+  #principal .firma { left: 48px; top: 44px; }
+  #principal .titulo { left: 74px; bottom: 42px; font-size: 110px; }
+  #principal .sonido { right: 66px; top: 64px; font-size: 255px; color: var(--bermellon); transform: rotate(-8deg); }
+
+  /* Nieve: la misma calle, de noche */
+  #reel-nieve { background: var(--tinta); }
+  #reel-nieve .fondo { filter: invert(1) grayscale(1) brightness(0.62); }
+  #reel-nieve .copos { inset: 0; width: 100%; height: 100%; fill: var(--papel); }
+  #reel-nieve .titulo { color: var(--papel); font-size: 128px; text-align: center; --contorno: 15; --borde-letra: var(--tinta); }
+  #reel-nieve .titulo .acento { color: var(--bermellon); }
+  #reel-nieve .sonido { margin: auto 0; font-size: 262px; transform: rotate(-7deg); color: var(--tinta); --contorno: 20; }
+
+  /* Expansión de dominio: el mapa real de la demo */
+  #reel-dominio .titulo { font-size: 126px; text-align: center; }
+  #reel-dominio .titulo .acento { width: max-content; margin: 14px auto 0; padding: 0 44px 14px; border: 9px solid var(--tinta); background: var(--bermellon); color: var(--papel); font-size: 156px; --contorno: 0; }
+  #reel-dominio .mapa { width: 900px; margin-top: auto; border: 10px solid var(--tinta); transform: rotate(-1.5deg); }
+  #reel-dominio .mapa img { display: block; width: 100%; }
+
+  /* Medallion: el diagrama de capas */
+  #reel-medallion .titulo { font-size: 124px; text-align: center; }
+  #reel-medallion #diagrama { width: 690px; margin-top: auto; }
+</style>
+
+<template id="firma">
+  <svg class="logo" viewBox="0 0 120 50">
+    <circle class="sol" cx="43" cy="24" r="21"/><path d="M0 50 36 14h14l36 36z"/>
+    <path class="nieve" d="m36 14-9 10 6-2 4 5 6-6 6 6 4-5 6 2-9-10z"/>
+    <path d="M80 14q18 5 36 0v5H80zm4 9h28v4H84zm4 0h4v27h-4zm16 0h4v27h-4z"/>
+  </svg>
+  <span class="marca">tab<span class="i">ı</span> <span lang="ja">旅</span></span>
+</template>
+
+<section class="portada ancha" id="principal">
+  <img class="fondo" src="/docs/design/hero.png" alt="">
+  <div class="sonido" lang="ja">ドン</div>
+  <h1 class="titulo"><span>Tu viaje</span><span>por el anime,</span><span>viñeta</span><span>por viñeta</span></h1>
+  <div class="firma"></div>
+</section>
+
+<section class="portada alta" id="reel-nieve">
+  <img class="fondo" src="/docs/design/hero-mobile.png" alt="">
+  <svg class="copos" viewBox="0 0 1080 1920"></svg>
+  <div class="centro">
+    <div class="firma"></div>
+    <h1 class="titulo"><span>¿Nieva</span><span>en Tokio</span><span class="acento">en Navidad?</span></h1>
+    <div class="sonido" lang="ja">しんしん</div>
+  </div>
+</section>
+
+<section class="portada alta" id="reel-dominio">
+  <div class="rayos"></div>
+  <div class="centro">
+    <div class="firma"></div>
+    <h1 class="titulo"><span>Expansión</span><span>de dominio:</span><span class="acento">Shibuya</span></h1>
+    <div class="mapa"><img src="/media/portadas/fuentes/shibuya.png" alt=""></div>
+  </div>
+</section>
+
+<section class="portada alta" id="reel-medallion">
+  <div class="rayos"></div>
+  <div class="centro">
+    <div class="firma"></div>
+    <h1 class="titulo"><span>El Medallion</span><span>quedó chico</span></h1>
+    <div id="diagrama"></div>
+  </div>
+</section>
+
+<script>
+  for (const firma of document.querySelectorAll(".firma")) firma.append(document.getElementById("firma").content.cloneNode(true));
+  // Copos siempre en el mismo lugar: el azar sale del índice, y la separación, de repartirlos por celda.
+  const azar = (n) => Math.abs(Math.sin(n * 127.1) * 43758.5453) % 1;
+  document.querySelector(".copos").innerHTML = Array.from({ length: 112 }, (_, i) => {
+    const [x, y] = [((i % 8) + azar(i + 1)) * 135, (Math.floor(i / 8) + azar(i + 500)) * 137];
+    // Ninguno sobre el título: pegado a una letra parece una tilde.
+    if (x > 40 && x < 1030 && y > 420 && y < 860) return "";
+    return `<circle cx="${x}" cy="${y}" r="${4 + azar(i + 900) ** 2 * 11}"/>`;
+  }).join("");
+  // Contorno de las letras con sombras en círculo: -webkit-text-stroke deja puntas en los vértices.
+  for (const e of document.querySelectorAll(".titulo span, .sonido")) {
+    const radio = Number(getComputedStyle(e).getPropertyValue("--contorno"));
+    const vueltas = radio ? [radio, radio * 0.55].flatMap((r) => Array.from({ length: 40 }, (_, i) => {
+      const a = (i / 40) * Math.PI * 2;
+      return `${(Math.cos(a) * r).toFixed(1)}px ${(Math.sin(a) * r).toFixed(1)}px var(--borde-letra)`;
+    })) : [];
+    e.style.textShadow = vueltas.join(",") || "none";
+  }
+</script>
+</html>
