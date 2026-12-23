@@ -95,7 +95,7 @@ models:
         description: Fecha y hora UTC de la carga usada, la más reciente de la celda.
 
   - name: silver_clima_historico
-    description: Clima diario de los últimos 10 años completos, una fila por celda H3 de resolución 5 y fecha. Sale de modelos meteorológicos (reanálisis), no de estaciones. La clave es h3_res5 + fecha.
+    description: Clima diario de un período fijo de años completos (2016 a 2025, salvo que se cambie HISTORICO_PERIODO), una fila por celda H3 de resolución 5 y fecha. Sale de modelos meteorológicos (reanálisis), no de estaciones. La clave es h3_res5 + fecha.
     columns:
       - name: h3_res5
         description: Celda H3 de resolución 5 para cuyo centroide se pidieron los datos.

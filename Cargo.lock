@@ -3137,6 +3137,7 @@ name = "ingest"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "dotenvy",
  "duckdb",
  "serde_json",
  "ureq 3.6.0",

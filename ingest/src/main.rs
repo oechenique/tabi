@@ -1,9 +1,7 @@
 //! Tabi · ingesta: binario que baja las fuentes a Landing (F1).
 //! Se corre desde la raíz del repo: `cargo run -p ingest -- <anilist|anitabi|openmeteo|openmeteo-historico>`.
 
-use std::{error::Error, fs, thread, time::Duration};
-
-use chrono::Datelike;
+use std::{collections::HashSet, error::Error, fs, thread, time::Duration};
 
 const ANILIST_URL: &str = "https://graphql.anilist.co";
 const ANILIST_LANDING: &str = "data/landing/anilist";
@@ -15,8 +13,9 @@ const OPENMETEO_URL: &str = "https://api.open-meteo.com/v1/forecast";
 const OPENMETEO_LANDING: &str = "data/landing/openmeteo";
 const HISTORICO_URL: &str = "https://archive-api.open-meteo.com/v1/archive";
 const HISTORICO_LANDING: &str = "data/landing/openmeteo_historico";
-/// Años calendario completos que se bajan, hasta el año pasado inclusive.
-const HISTORICO_ANIOS: i32 = 10;
+/// Años completos que se bajan si no está HISTORICO_PERIODO. Es fijo a propósito: el cambio de
+/// año no tiene que forzar una bajada nueva.
+const HISTORICO_PERIODO: &str = "2016-2025";
 /// Esperas de un minuto por celda si Open-Meteo corta por límite de uso. Alcanza para el de una hora.
 const HISTORICO_ESPERAS: u32 = 65;
 const DUCKDB_PATH: &str = "data/tabi.duckdb";
@@ -27,6 +26,10 @@ const QUERY: &str = "query ($id: Int) { Media(id: $id, type: ANIME) { \
     genres studios(isMain: true) { nodes { id name } } } }";
 
 fn main() -> Result<(), Box<dyn Error>> {
+    match dotenvy::dotenv() {
+        Err(e) if !e.not_found() => return Err(format!("no se pudo leer .env: {e}").into()),
+        _ => {}
+    }
     match std::env::args().nth(1).as_deref() {
         Some("anilist") => anilist(),
         Some("anitabi") => anitabi(),
@@ -173,24 +176,68 @@ fn bajar_pronostico(celda: &str, latitud: f64, longitud: f64) -> Result<String, 
     Ok(ruta)
 }
 
-/// Baja el clima diario de los últimos 10 años completos de cada celda H3 de resolución 5 con
-/// spots. Saltea las celdas ya bajadas este año, así se puede retomar una corrida cortada.
+/// Primer y último día del período configurado, que se escribe como AAAA-AAAA.
+fn periodo_historico() -> Result<(String, String), Box<dyn Error>> {
+    let periodo = match std::env::var("HISTORICO_PERIODO") {
+        Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
+        _ => HISTORICO_PERIODO.to_string(),
+    };
+    let anio = |texto: &str| texto.parse::<u16>().ok().filter(|_| texto.len() == 4);
+    match periodo
+        .split_once('-')
+        .and_then(|(desde, hasta)| anio(desde).zip(anio(hasta)))
+    {
+        Some((desde, hasta)) if desde <= hasta => {
+            Ok((format!("{desde}-01-01"), format!("{hasta}-12-31")))
+        }
+        _ => Err(format!(
+            "HISTORICO_PERIODO tiene que ser AAAA-AAAA, por ejemplo {HISTORICO_PERIODO}: llegó {periodo}"
+        )
+        .into()),
+    }
+}
+
+/// Celdas que ya tienen en Landing un archivo de este período. Mira las fechas de adentro, porque
+/// el nombre solo dice cuándo se bajó.
+fn celdas_bajadas(desde: &str, hasta: &str) -> Result<HashSet<String>, Box<dyn Error>> {
+    let mut celdas = HashSet::new();
+    for archivo in fs::read_dir(HISTORICO_LANDING)? {
+        let archivo = archivo?;
+        let nombre = archivo.file_name().to_string_lossy().into_owned();
+        let Some((celda, _)) = nombre.split_once('_') else {
+            continue;
+        };
+        let datos: serde_json::Value =
+            serde_json::from_slice(&fs::read(archivo.path())?).unwrap_or_default();
+        let dias = datos["daily"]["time"].as_array();
+        if dias.is_some_and(|d| {
+            d.first().is_some_and(|f| f == desde) && d.last().is_some_and(|f| f == hasta)
+        }) {
+            celdas.insert(celda.to_string());
+        }
+    }
+    Ok(celdas)
+}
+
+/// Baja el clima diario del período configurado de cada celda H3 de resolución 5 con spots.
+/// Saltea las celdas que ya lo tienen, así se puede retomar una corrida cortada.
 fn openmeteo_historico() -> Result<(), Box<dyn Error>> {
+    let (desde, hasta) = periodo_historico()?;
     let celdas = celdas_con_spots()?;
     fs::create_dir_all(HISTORICO_LANDING)?;
-    let anio = chrono::Utc::now().year();
-    let ya_bajados = fs::read_dir(HISTORICO_LANDING)?
-        .map(|a| Ok(a?.file_name().to_string_lossy().into_owned()))
-        .collect::<Result<Vec<_>, std::io::Error>>()?;
-    println!("Open-Meteo histórico: {} celdas", celdas.len());
+    let ya_bajadas = celdas_bajadas(&desde, &hasta)?;
+    println!(
+        "Open-Meteo histórico, {desde} a {hasta}: {} celdas, {} sin bajar",
+        celdas.len(),
+        celdas.iter().filter(|c| !ya_bajadas.contains(&c.0)).count()
+    );
     let mut fallidas = 0;
     for (celda, latitud, longitud) in &celdas {
-        let prefijo = format!("{celda}_{anio}");
-        if ya_bajados.iter().any(|a| a.starts_with(&prefijo)) {
-            println!("  {celda}: ya bajada este año, se saltea");
+        if ya_bajadas.contains(celda) {
+            println!("  {celda}: ya bajada, se saltea");
             continue;
         }
-        match bajar_historico(celda, *latitud, *longitud, anio) {
+        match bajar_historico(celda, *latitud, *longitud, &desde, &hasta) {
             Ok(ruta) => println!("  guardado en {ruta}"),
             Err(e) => {
                 println!("  ERROR en {celda}: {e}");
@@ -212,14 +259,15 @@ fn bajar_historico(
     celda: &str,
     latitud: f64,
     longitud: f64,
-    anio: i32,
+    desde: &str,
+    hasta: &str,
 ) -> Result<String, Box<dyn Error>> {
     for _ in 0..=HISTORICO_ESPERAS {
         let mut respuesta = ureq::get(HISTORICO_URL)
             .query("latitude", latitud.to_string())
             .query("longitude", longitud.to_string())
-            .query("start_date", format!("{}-01-01", anio - HISTORICO_ANIOS))
-            .query("end_date", format!("{}-12-31", anio - 1))
+            .query("start_date", desde)
+            .query("end_date", hasta)
             .query(
                 "daily",
                 "temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum",

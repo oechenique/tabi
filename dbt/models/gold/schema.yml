@@ -153,7 +153,7 @@ models:
         description: Fecha y hora UTC en que se bajó el pronóstico. Sirve para avisar si está viejo.
 
   - name: gold_clima_historico
-    description: Clima promedio de los últimos 10 años completos por zona y semana del año, una fila por zona H3 de resolución 7 y semana. Usar cuando la fecha queda fuera de gold_clima_zona. Es un promedio histórico, no un pronóstico, y hay que decirlo. Los valores son los del centroide de la celda de resolución 5 que contiene la zona. La clave es h3_res7 + semana.
+    description: Clima promedio de un período fijo de años completos (2016 a 2025, salvo que se cambie HISTORICO_PERIODO) por zona y semana del año, una fila por zona H3 de resolución 7 y semana. Usar cuando la fecha queda fuera de gold_clima_zona. Es un promedio histórico, no un pronóstico, y hay que decirlo. Los valores son los del centroide de la celda de resolución 5 que contiene la zona. La clave es h3_res7 + semana.
     columns:
       - name: h3_res7
         description: Id de la zona. Une con gold_clusters_zona y gold_spots. Clave junto con semana.
