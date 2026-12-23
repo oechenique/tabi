@@ -31,6 +31,7 @@ Mostrar el hero y tocar **Planear mi viaje**: el cursor queda en el chat.
 | Dónde | Qué tiene que verse |
 |---|---|
 | Chat | Día 1 y día 2 con 6 paradas cada uno: 48,1 y 17,7 min a pie, aclarados como estimados. La primera parada es 須賀神社男坂, la escalinata del santuario Suga |
+| Globos | Nube mientras carga, estrella "¡Itinerario listo!", óvalo con la respuesta y susurro punteado: los minutos son estimados. Cada forma, en [globos.md](design/globos.md) |
 | Créditos | Bloque aparte con autores y links |
 | Mapa | Pestañas **Todo**, **Día 1** y **Día 2**, con pines numerados. Tocar cada una |
 | Clima | "sin dato: el itinerario no tiene fecha de inicio" |

@@ -52,6 +52,7 @@ fn juntar_paradas(itinerario: &Value, features: &mut Vec<Value>) {
                 "excursion": dia["excursion"] == true,
                 "km_desde_dia_anterior": dia["km_desde_dia_anterior"],
                 "clima": dia["clima"],
+                "etiqueta": dia["etiqueta"],
                 "minutos_desde_anterior": parada["minutos_desde_anterior"],
                 "escenas": parada["escenas"],
             });

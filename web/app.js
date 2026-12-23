@@ -56,16 +56,62 @@ function crear(etiqueta, clase, texto) {
   return elemento;
 }
 
-/** Contorno de puntas alrededor de un rectángulo de ancho × alto. */
-function puntas(ancho, alto, largo, paso) {
+/* Contornos SVG de los globos, según el tamaño del texto. El significado de cada forma está en
+   docs/design/globos.md. Las medidas acompañan al padding de cada clase en estilo.css. */
+const BORDE = 2;
+const COLA = 20;
+const trazo = (puntos) => `M${puntos.map((p) => p.map((n) => n.toFixed(1)).join(" ")).join("L")}Z`;
+
+/** Óvalo de lados rectos si el texto es largo. `cola` es dónde sale, de 0 a 1; sin ella no lleva. */
+function ovalo(ancho, alto, cola) {
+  const [x0, y0, x1] = [BORDE, BORDE, ancho - BORDE];
+  const y1 = alto - BORDE - (cola === undefined ? 0 : COLA);
+  const rx = (x1 - x0) / 2;
+  const ry = Math.min((y1 - y0) / 2, 44);
+  const arco = (x, y) => `A${rx} ${ry} 0 0 1 ${x} ${y}`;
+  let abajo = arco(x0, y1 - ry);
+  if (cola !== undefined) {
+    const enBorde = (x) => y1 - ry + ry * Math.sqrt(1 - ((x - x0 - rx) / rx) ** 2);
+    const centro = x0 + 2 * rx * cola;
+    const [derecha, izquierda] = [centro + 11, centro - 11];
+    const punta = centro + (cola > 0.5 ? 20 : -20);
+    abajo =
+      arco(derecha, enBorde(derecha)) +
+      `Q${centro + (cola > 0.5 ? 10 : 0)} ${y1 + 8} ${punta} ${alto - BORDE}` +
+      `Q${centro - (cola > 0.5 ? 0 : 10)} ${y1 + 8} ${izquierda} ${enBorde(izquierda)}` +
+      abajo;
+  }
+  return `M${x0} ${y0 + ry}${arco(x1, y0 + ry)}V${y1 - ry}${abajo}Z`;
+}
+
+/** Nube de lóbulos sobre una elipse, con dos burbujas que bajan hacia quien piensa. */
+function nube(ancho, alto) {
+  const lobulos = 11;
+  const [cx, cy, rx, ry] = [ancho / 2, (alto - 26) / 2, ancho / 2 - 12, (alto - 26) / 2 - 10];
+  const en = (i) => {
+    const angulo = (2 * Math.PI * i) / lobulos;
+    return [cx + rx * Math.cos(angulo), cy + ry * Math.sin(angulo)];
+  };
+  let contorno = `M${en(0).join(" ")}`;
+  for (let i = 1; i <= lobulos; i++) {
+    const [desde, hasta] = [en(i - 1), en(i)];
+    const radio = Math.hypot(hasta[0] - desde[0], hasta[1] - desde[1]) * 0.54;
+    contorno += `A${radio} ${radio} 0 0 1 ${hasta.join(" ")}`;
+  }
+  const burbuja = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 0 1 ${2 * r} 0a${r} ${r} 0 0 1 ${-2 * r} 0Z`;
+  return contorno + "Z" + burbuja(ancho * 0.2, alto - 17, 7) + burbuja(ancho * 0.2 - 17, alto - 6, 4);
+}
+
+/** Grito: puntas desparejas alrededor de un rectángulo. */
+function dentado(ancho, alto) {
+  const [largo, paso] = [20, 30];
   const puntos = [];
   const lado = (desde, hasta, normal) => {
     const distancia = Math.hypot(hasta[0] - desde[0], hasta[1] - desde[1]);
     const cantidad = Math.max(2, Math.round(distancia / paso));
     for (let i = 0; i < cantidad; i++) {
       const en = (t) => [desde[0] + (hasta[0] - desde[0]) * t, desde[1] + (hasta[1] - desde[1]) * t];
-      const [x, y] = en(i / cantidad);
-      puntos.push([x, y]);
+      puntos.push(en(i / cantidad));
       // Largo desparejo pero fijo, para que el globo no cambie al redibujarse.
       const punta = largo * (0.55 + 0.45 * Math.abs(Math.sin(puntos.length * 2.4)));
       const [px, py] = en((i + 0.5) / cantidad);
@@ -77,33 +123,53 @@ function puntas(ancho, alto, largo, paso) {
   lado([x1, y0], [x1, y1], [1, 0]);
   lado([x1, y1], [x0, y1], [0, 1]);
   lado([x0, y1], [x0, y0], [-1, 0]);
-  return `M${puntos.map((p) => p.map((n) => n.toFixed(1)).join(" ")).join("L")}Z`;
+  return trazo(puntos);
 }
+
+/** Anuncio: estrella de puntas parejas que salen del centro. */
+function estrella(ancho, alto) {
+  const puntas = 28;
+  const puntos = Array.from({ length: puntas * 2 }, (_, i) => {
+    const angulo = (Math.PI * (i + 0.5)) / puntas;
+    const adentro = i % 2 ? 20 : BORDE;
+    return [
+      ancho / 2 + (ancho / 2 - adentro) * Math.cos(angulo),
+      alto / 2 + (alto / 2 - adentro) * Math.sin(angulo),
+    ];
+  });
+  return trazo(puntos);
+}
+
+const CONTORNOS = {
+  usuario: (ancho, alto) => ovalo(ancho, alto, 0.8),
+  agente: (ancho, alto) => ovalo(ancho, alto, 0.15),
+  pensamiento: nube,
+  grito: dentado,
+  anuncio: estrella,
+  susurro: (ancho, alto) => ovalo(ancho, alto),
+  error: (ancho, alto) => ovalo(ancho, alto, 0.15),
+};
 
 const alCambiarTamano = new ResizeObserver((cambios) => {
   for (const { target } of cambios) {
-    const { largo, paso } = target.dataset;
-    target
-      .querySelector("path")
-      .setAttribute("d", puntas(target.offsetWidth, target.offsetHeight, Number(largo), Number(paso)));
+    const { offsetWidth: ancho, offsetHeight: alto } = target;
+    // Oculto mide 0: se dibuja cuando vuelve a verse.
+    if (ancho && alto) target.querySelector("path").setAttribute("d", CONTORNOS[target.dataset.globo](ancho, alto));
   }
 });
 
-function globoDentado(clase, contenido, largo, paso) {
-  const globo = crear("div", `dentado ${clase}`);
-  globo.dataset.largo = largo;
-  globo.dataset.paso = paso;
+function globo(tipo, contenido) {
+  const elemento = crear("div", `globo ${tipo}`);
+  elemento.dataset.globo = tipo;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("aria-hidden", "true");
   svg.append(document.createElementNS("http://www.w3.org/2000/svg", "path"));
   const texto = crear("div", "texto");
   texto.append(contenido);
-  globo.append(svg, texto);
-  alCambiarTamano.observe(globo);
-  return globo;
+  elemento.append(svg, texto);
+  alCambiarTamano.observe(elemento);
+  return elemento;
 }
-
-const grito = (texto) => globoDentado("grito", texto, 20, 30);
 
 /* El modelo responde con Markdown simple. Se arma con nodos, sin interpretar HTML. */
 function enLinea(texto) {
@@ -154,19 +220,21 @@ function verChat() {
   document.querySelector(".chat").scrollIntoView({ behavior: suave, block: "nearest" });
 }
 
-/** Agrega un elemento al chat y lo lleva a la vista. */
-function decir(elemento) {
-  mensajes.append(elemento);
-  const arriba = elemento.getBoundingClientRect().top - mensajes.getBoundingClientRect().top;
-  mensajes.scrollBy({ top: arriba - 40, behavior: suave });
+/** Agrega elementos al chat y lleva el primero a la vista. */
+function decir(...elementos) {
+  mensajes.append(...elementos);
+  const arriba = elementos[0].getBoundingClientRect().top - mensajes.getBoundingClientRect().top;
+  mensajes.scrollBy({ top: arriba - 12, behavior: suave });
   verChat();
-  return elemento;
+  return elementos[0];
 }
 
 const ELEMENTOS = {
-  usuario: (texto) => crear("div", "usuario", texto),
-  agente: (texto) => globoDentado("agente", markdown(texto), 14, 22),
-  creditos: (texto) => crear("div", "creditos", texto),
+  usuario: (texto) => globo("usuario", texto),
+  agente: (texto) => globo("agente", markdown(texto)),
+  anuncio: (texto) => globo("anuncio", texto),
+  susurro: (texto) => globo("susurro", texto),
+  creditos: (texto) => crear("div", "narrador creditos", texto),
 };
 const historial = [];
 
@@ -256,21 +324,25 @@ function mostrarDia(features, dia) {
   const visibles = features.filter((f) => dia === null || f.properties.dia === dia);
   pintar(visibles);
 
-  // Clima, excursión y distancia son del día: alcanza con su primera parada.
+  // Clima, excursión, distancia y etiqueta son del día: alcanza con su primera parada.
   const dias = [...new Map(visibles.map((f) => [f.properties.dia, f.properties]).reverse()).values()].reverse();
   $("clima").replaceChildren(
     ...dias.map((d) => crear("p", "", `Día ${d.dia}${d.fecha ? ` (${d.fecha})` : ""}: ${textoClima(d.clima)}`)),
   );
-  const excursiones = dias.filter((d) => d.excursion);
-  $("aviso").hidden = excursiones.length === 0;
-  $("tira").classList.toggle("sin-avisos", excursiones.length === 0);
-  $("gritos").replaceChildren(
-    ...excursiones.map((d) => {
+  const gritos = dias
+    .filter((d) => d.excursion)
+    .map((d) => {
       const km = d.km_desde_dia_anterior;
       const distancia = typeof km === "number" ? `${km.toLocaleString("es-AR")} km en línea recta` : "distancia sin dato";
-      return grito(`¡El día ${d.dia} es una excursión! Desde el día anterior: ${distancia}.`);
-    }),
-  );
+      return globo("grito", `¡El día ${d.dia} es una excursión! Desde el día anterior: ${distancia}.`);
+    });
+  // La misma regla puede venir en varios días.
+  const reglas = [...new Map(dias.flatMap((d) => d.etiqueta ?? []).map((r) => [r.regla_id, r])).values()];
+  gritos.push(...reglas.map((r) => globo("grito", `¡Ojo con la etiqueta! ${r.regla}.`)));
+  if (reglas.some((r) => r.es_ejemplo)) gritos.push(globo("susurro", "Hay reglas de etiqueta de muestra, sin relevar."));
+  $("aviso").hidden = gritos.length === 0;
+  $("tira").classList.toggle("sin-avisos", gritos.length === 0);
+  $("gritos").replaceChildren(...gritos);
   $("tira").hidden = false;
 }
 
@@ -289,13 +361,26 @@ function mostrarViaje(features, elegido = null) {
   mostrarDia(features, elegido);
 }
 
+const itinerarioDe = (features) => features.findLast((f) => f.properties.itinerario_id != null)?.properties;
+
+/** Texto del anuncio si el turno armó o cambió un itinerario; null si solo mostró uno ya anunciado. */
+function novedad({ features }) {
+  const actual = itinerarioDe(features);
+  if (!actual) return null;
+  const { itinerario_id: id, version } = actual;
+  const ultimo = leer("anunciado");
+  if (ultimo && (id < ultimo.id || (id === ultimo.id && version <= ultimo.version))) return null;
+  guardar("anunciado", { id, version });
+  return version === 1 ? "¡Itinerario listo!" : `¡Itinerario actualizado! Versión ${version}`;
+}
+
 async function actualizarMapa({ features }) {
   if (features.length === 0) return;
   $("pestanas").hidden = true;
   $("tira").hidden = true;
   guardar("mapa", { features, viaje: false });
   pintar(features);
-  const ultima = features.findLast((f) => f.properties.itinerario_id != null)?.properties;
+  const ultima = itinerarioDe(features);
   if (ultima) {
     const viaje = await pedir(`/api/itinerario/${ultima.itinerario_id}/${ultima.version}`);
     mostrarViaje(viaje.features);
@@ -328,7 +413,7 @@ $("formulario").addEventListener("submit", async (evento) => {
   enviar.disabled = true;
   campo.value = "";
   decir(anotar("usuario", mensaje));
-  const pensando = decir(crear("p", "narrador pensando", "Tabi está pensando"));
+  const pensando = decir(globo("pensamiento", "Tabi está pensando"));
   try {
     const datos = await pedir("/api/chat", {
       method: "POST",
@@ -336,14 +421,19 @@ $("formulario").addEventListener("submit", async (evento) => {
       body: JSON.stringify({ session_id: sesion, mensaje, ritmo: ritmoElegido() }),
     });
     pensando.remove();
-    decir(anotar("agente", datos.respuesta));
-    if (datos.creditos) mensajes.append(anotar("creditos", datos.creditos));
+    const anuncio = novedad(datos.geojson);
+    const globos = [];
+    if (anuncio) globos.push(anotar("anuncio", anuncio));
+    globos.push(anotar("agente", datos.respuesta));
+    if (anuncio) globos.push(anotar("susurro", "Los minutos a pie son estimados, en línea recta."));
+    if (datos.creditos) globos.push(anotar("creditos", datos.creditos));
+    decir(...globos);
     await actualizarMapa(datos.geojson);
   } catch (error) {
     pensando.remove();
-    const globo = grito(error.message);
-    globo.setAttribute("role", "alert");
-    decir(globo);
+    const aviso = globo("error", error.message);
+    aviso.setAttribute("role", "alert");
+    decir(aviso);
   } finally {
     enviar.disabled = false;
   }
