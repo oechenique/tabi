@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabi 旅 · Capítulo 1: Tu viaje por Japón</title>
+  <meta name="description" content="Un agente de IA que arma viajes a Japón por los lugares reales de tus animes, contado como un manga. Demo grabada, con las tools, los tokens y la latencia de cada turno.">
+  <meta name="theme-color" content="#1a1a1a">
+
+  <!-- Al publicar: cambiar TU-DOMINIO.vercel.app por el dominio real (LinkedIn pide direcciones absolutas). -->
+  <link rel="canonical" href="https://TU-DOMINIO.vercel.app/demo/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_AR">
+  <meta property="og:site_name" content="Tabi 旅">
+  <meta property="og:title" content="Tabi 旅 · Tu viaje por Japón, viñeta por viñeta">
+  <meta property="og:description" content="Un agente de IA que arma viajes por los lugares reales de tus animes. Leé la demo como un manga y mirá qué pasa detrás de escena: Rust, DuckDB, dbt y MCP.">
+  <meta property="og:url" content="https://TU-DOMINIO.vercel.app/demo/">
+  <meta property="og:image" content="https://TU-DOMINIO.vercel.app/demo/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tapa de manga: un cruce de Tokio dibujado en tinta y el título Tu viaje por Japón, viñeta por viñeta">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="/demo/icono.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fuentes/dela-gothic-titulos.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fuentes/mplus-rounded-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/base.css">
+  <link rel="stylesheet" href="/demo/demo.css">
+  <link rel="modulepreload" href="/globos.js">
+  <script type="module" src="/demo/demo.js"></script>
+</head>
+<body>
+  <p class="narrador cinta">Demo grabada: Tabi corre en local con Rust, DuckDB, dbt y MCP. El código está en <a href="https://github.com/oechenique/tabi">GitHub</a></p>
+
+  <main class="libro" id="libro">
+    <section class="hoja portada actual" id="hoja-portada" aria-labelledby="titulo-portada">
+      <div class="vineta">
+        <div class="dentro">
+          <picture>
+            <source media="(max-width: 860px)" srcset="/demo/portada-mobile-480.webp 480w, /demo/portada-mobile-760.webp 760w" sizes="100vw" width="941" height="1672">
+            <img src="/demo/portada-1280.webp" srcset="/demo/portada-1280.webp 1280w, /assets/hero.webp 1672w" sizes="100vw" width="1672" height="941" fetchpriority="high" alt="Dibujo en tinta de un cruce de Tokio, con semáforos, cables y carteles en japonés">
+          </picture>
+          <div class="titulo">
+            <span class="marca" role="img" aria-label="tabi 旅">tab<span class="i">ı</span> <span lang="ja">旅</span></span>
+            <h1 id="titulo-portada"><span class="capitulo">Capítulo 1<span class="solo-lector">: </span></span> Tu viaje por Japón</h1>
+            <p class="bajada">Un agente de IA que arma viajes por los lugares reales de tus animes</p>
+            <a class="principal" href="#indice">Empezar a leer <span aria-hidden="true">→</span></a>
+          </div>
+          <span class="lateral" lang="ja" aria-hidden="true">第一話</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="hoja indice" id="hoja-indice" aria-labelledby="titulo-indice">
+      <header>
+        <h2 id="titulo-indice" tabindex="-1">Índice <span lang="ja" aria-hidden="true">目次</span></h2>
+        <p>Cuatro conversaciones reales con Tabi, grabadas tal cual salieron.</p>
+      </header>
+      <ol class="capitulos">
+        <li class="vineta"><a class="dentro" href="#your-name">
+          <span class="numero">Capítulo 1.1</span>
+          <strong>Your Name</strong>
+          <span>Dos días en Tokio, un cambio de planes y una excursión a 164,9 km.</span>
+          <span class="efecto" lang="ja" aria-hidden="true">ドン</span>
+        </a></li>
+        <li class="vineta"><a class="dentro" href="#shibuya">
+          <span class="numero">Capítulo 1.2</span>
+          <strong>Incidente de Shibuya</strong>
+          <span>Los lugares de Jujutsu Kaisen 2, y una pregunta antes de inventar.</span>
+          <span class="efecto" lang="ja" aria-hidden="true">ゴゴゴ</span>
+        </a></li>
+        <li class="vineta"><a class="dentro" href="#nieve">
+          <span class="numero">Capítulo 1.3</span>
+          <strong>¿Nieva en Tokio en Navidad?</strong>
+          <span>Diez años de datos diarios para una respuesta de dos líneas.</span>
+          <span class="efecto" lang="ja" aria-hidden="true">しんしん</span>
+        </a></li>
+        <li class="vineta"><a class="dentro" href="#fuera-de-tema">
+          <span class="numero">Capítulo 1.4</span>
+          <strong>Fuera de tema</strong>
+          <span>Alguien pregunta por playas en Brasil.</span>
+          <span class="efecto" lang="ja" aria-hidden="true">シーン</span>
+        </a></li>
+      </ol>
+      <p class="al-omake"><a href="#omake">Omake: los números detrás de Tabi <span aria-hidden="true">→</span></a></p>
+    </section>
+
+    <section class="hoja omake" id="hoja-omake" aria-labelledby="titulo-omake">
+      <header>
+        <h2 id="titulo-omake" tabindex="-1">Omake <span lang="ja" aria-hidden="true">おまけ</span></h2>
+        <p>Las páginas extra del final: cuánto rinde y cuánto cuesta Tabi.</p>
+      </header>
+      <div class="numeros">
+        <article class="vineta"><div class="dentro">
+          <h3>Evals aprobadas</h3>
+          <p class="cifra"><span class="antes">65 %</span> <span aria-label="pasó a">→</span> 96 %</p>
+          <div class="barras" aria-hidden="true"><i style="--parte: 65%"></i><i class="ahora" style="--parte: 96%"></i></div>
+          <p>De 13 de 20 casos en la primera corrida completa a 24 de 25 en la última. Los chequeos son código, sin otro LLM como juez. Es una corrida por caso: puede variar.</p>
+        </div></article>
+        <article class="vineta"><div class="dentro">
+          <h3>Dieta de tokens</h3>
+          <p class="cifra">−63 %</p>
+          <div class="barras" aria-hidden="true"><i style="--parte: 100%"></i><i class="ahora" style="--parte: 36.5%"></i></div>
+          <p>Las mismas tres preguntas pasaron de 68.187 a 24.893 tokens de entrada, con resultados de tools compactos y un historial recortado.</p>
+        </div></article>
+        <article class="vineta"><div class="dentro">
+          <h3>Costo del desarrollo</h3>
+          <p class="cifra">menos de USD 0,25</p>
+          <p>3,5 millones de tokens en los primeros 414 turnos registrados, evals incluidas. El monto lo informó el autor el 22/12/2026: el registro de turnos no guarda costos.</p>
+        </div></article>
+        <article class="vineta"><div class="dentro">
+          <h3>Un turno promedio</h3>
+          <p class="cifra">8.561 tokens</p>
+          <p>Y 7,5 segundos, en la última corrida completa de evals. Lo mide su propio lakehouse: cada turno se registra y termina en <code>gold_agente_metricas</code>.</p>
+        </div></article>
+        <article class="vineta grabada"><div class="dentro">
+          <h3>Esta demo, en números</h3>
+          <dl class="datos" id="totales"></dl>
+        </div></article>
+      </div>
+      <nav class="enlaces" aria-label="Enlaces del proyecto">
+        <a class="principal" href="https://github.com/oechenique/tabi">Ver el código</a>
+        <a class="secundario" href="https://github.com/oechenique/tabi#readme">Leer el README</a>
+        <!-- Al publicar: reemplazar TU-USUARIO por el perfil real. -->
+        <a class="secundario" href="https://www.linkedin.com/in/TU-USUARIO">LinkedIn</a>
+        <a class="secundario" href="#indice">Volver al índice</a>
+      </nav>
+      <p class="narrador fuentes">Proyecto sin fines comerciales. Lugares: <a href="https://www.anitabi.cn">Anitabi</a> y sus autores, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es">CC BY-NC-SA 4.0</a>. Obras: <a href="https://anilist.co">AniList</a>. Clima: <a href="https://open-meteo.com">Open-Meteo</a>, CC BY 4.0. Mapa: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, OpenMapTiles y OpenFreeMap.</p>
+    </section>
+  </main>
+
+  <footer class="lectura" id="lectura" hidden>
+    <div class="escribir">
+      <input type="text" disabled aria-label="Mensaje para Tabi" aria-describedby="porque" placeholder="Escribí tu mensaje…">
+      <div id="porque"></div>
+    </div>
+    <div class="controles" role="group" aria-label="Lectura">
+      <a class="boton" href="#indice">Índice</a>
+      <button type="button" class="boton" id="anterior" aria-label="Viñeta anterior"><span aria-hidden="true">←</span></button>
+      <button type="button" class="principal" id="siguiente"><span>Siguiente viñeta</span> <span aria-hidden="true">→</span></button>
+      <button type="button" class="boton" id="automatico" aria-pressed="false">Automático</button>
+      <label class="velocidad">Velocidad <input type="range" id="velocidad" min="0.5" max="3" step="0.5" value="1"> <output id="velocidad-valor" for="velocidad">1×</output></label>
+      <button type="button" class="boton" id="escena" aria-expanded="false">Detrás de escena</button>
+    </div>
+  </footer>
+
+  <noscript><p class="narrador">La demo necesita JavaScript. El proyecto está explicado en <a href="https://github.com/oechenique/tabi#readme">el README</a>.</p></noscript>
+</body>
+</html>

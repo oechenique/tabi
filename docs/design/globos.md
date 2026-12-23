@@ -21,8 +21,8 @@ La forma del globo dice qué tipo de mensaje es, como en el manga. `hoja-de-esti
 
 ## Cómo están hechos
 
-Son dibujos propios: `web/app.js` calcula cada contorno SVG según el tamaño del texto (`CONTORNOS`), y `web/estilo.css` define color, trazo y márgenes. El narrador es un recuadro CSS, sin SVG.
+Son dibujos propios: `web/globos.js` calcula cada contorno SVG según el tamaño del texto (`CONTORNOS`), y `web/base.css` define color, trazo y márgenes. Los usan el chat y la [demo grabada](../demo-web.md). El narrador es un recuadro CSS, sin SVG.
 
-Para sumar un tipo: una función en `CONTORNOS`, su clase en `estilo.css` y una fila en esta tabla.
+Para sumar un tipo: una función en `CONTORNOS`, su clase en `base.css` y una fila en esta tabla.
 
 ![Globos en escritorio](capturas/globos-escritorio.webp)

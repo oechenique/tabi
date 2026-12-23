@@ -11,6 +11,8 @@ Behind the chat there is a local lakehouse (DuckDB + dbt), an MCP server and API
 |---|---|
 | <img src="docs/design/capturas/escritorio.webp" alt="Tabi on desktop: hero, chat and map with numbered stops on one screen" width="620"> | <img src="docs/design/capturas/mobile.webp" alt="Tabi on mobile" width="190"> |
 
+**Live demo:** _link coming soon_ <!-- DEMO: al publicar, reemplazar por [nombre](https://TU-DOMINIO.vercel.app/demo/) -->. A recorded demo that reads like a manga: real conversations, with the tools, tokens and latency of every turn. It needs no backend.
+
 The interface and the agent speak Spanish. Portfolio project, non-commercial.
 
 ## Why
@@ -42,7 +44,7 @@ flowchart TD
 - **Agentic layer (MCP):** 10 tools over Gold. Planning, walking times and diffs are computed here, not by the model.
 - **Agent:** picks the tools and writes the answer, with limits on tool calls and tokens.
 - **API:** chat sessions, plus the GeoJSON of each trip built from tool results.
-- **Front:** static manga-style page with the chat and the map.
+- **Front:** static manga-style page with the chat and the map, plus a [recorded demo](docs/demo-web.md) that runs without the API.
 
 More detail, in Spanish: [docs/arquitectura.md](docs/arquitectura.md).
 
@@ -50,8 +52,8 @@ More detail, in Spanish: [docs/arquitectura.md](docs/arquitectura.md).
 
 - **Evals from 65% to 96%.** The first full run passed 13 of 20 cases; the latest passed 24 of 25, and the one that failed went over its token cap. Checks are plain code, with no LLM as a judge. Getting there took fixes to the agent and also to a few checks that rejected correct answers, and the suite grew by five cases along the way. It is one run per case, and an LLM can still vary between runs.
 - **Token diet: 63% less input.** Compact tool results and a trimmed history took the same three questions from 68,187 to 24,893 input tokens.
-- **The agent is monitored by its own lakehouse.** Every turn is logged to Landing and ends up in `gold_agente_metricas`. In the latest full run, a turn averaged 8,118 tokens and 8.8 seconds.
-- **Development cost: 3.5 million tokens** over 414 logged turns, evals included (Dec 21–22, 2026, since logging exists). In dollars, the whole development cost **less than USD 0.25** on OpenRouter, as reported by the author on Dec 22, 2026. The turn logs do not record cost.
+- **The agent is monitored by its own lakehouse.** Every turn is logged to Landing and ends up in `gold_agente_metricas`. In the latest full run, a turn averaged 8,561 tokens and 7.5 seconds.
+- **Development cost: 3.5 million tokens** over the first 414 logged turns, evals included (Dec 21–22, 2026). In dollars, the whole development cost **less than USD 0.25** on OpenRouter, as reported by the author on Dec 22, 2026. The turn logs do not record cost.
 - **Credits are built by code, not by the LLM.** During development the model credited every place in an area to one author when 2 of 22 belonged to others. Now the program matches the places in the answer with the tool data and appends author and link.
 - **Diffs cannot be hallucinated.** Every change saves a new version of the itinerary, and the server computes the difference.
 
@@ -168,13 +170,13 @@ The agent looks for each file in `private/` first and falls back to `public_samp
 
 - Real walking routes with OSRM
 - OpenStreetMap land use, to detect residential areas
-- Online deployment
+- Online deployment of the agent
 
 ## Data credits and licenses
 
-**Code:** [AGPL-3.0](LICENSE).
+**Code:** [AGPL-3.0](LICENSE). The fonts in `web/assets/fuentes/` keep their own license, the SIL OFL 1.1.
 
-**Data:** the code license does not cover it. Anitabi data, and anything derived from it, stays under its own CC BY-NC-SA 4.0. Tabi is non-commercial, and each source keeps its own terms:
+**Data:** the code license does not cover it. Anitabi data, and anything derived from it, stays under its own CC BY-NC-SA 4.0. That includes the recorded conversations in `web/demo/*.json`. Tabi is non-commercial, and each source keeps its own terms:
 
 | Source | Used for | Terms |
 |---|---|---|

@@ -1,0 +1,202 @@
+/* Lo que comparten el chat (estilo.css) y la demo grabada (demo/demo.css). */
+
+:root {
+  --tinta: #1a1a1a;
+  --papel: #f7f3ea;
+  --trama: #8c8c8c;
+  /* Solo para la marca, el pin imperdible, la pestaña activa y detalles. Ni el blanco (4,15:1)
+     ni la tinta (4,20:1) llegan a 4,5:1 encima: el texto va en negrita y de 19px o más. */
+  --bermellon: #e4402a;
+  /* Solo para fondos de botón: el tono más cercano que da 4,5:1 con texto blanco. */
+  --bermellon-boton: #df351f;
+  --medianil: #fff;
+
+  --titulos: "Dela Gothic One", sans-serif;
+  --interfaz: "M PLUS Rounded 1c", sans-serif;
+
+  --borde: 4px;
+  --hueco: 10px;
+  --puntos: radial-gradient(circle, var(--trama) 1.1px, transparent 1.5px);
+  --velocidad: repeating-conic-gradient(var(--tinta) 0 0.35deg, transparent 0.5deg 2.3deg, var(--tinta) 2.4deg 2.6deg, transparent 2.8deg 5deg);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  padding: var(--hueco);
+  background: var(--medianil);
+  color: var(--tinta);
+  font: 500 16px/1.5 var(--interfaz);
+}
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--tinta); outline-offset: 3px; }
+
+/* Viñetas: el borde es el fondo negro que asoma alrededor de .dentro. El mismo recorte en
+   las dos capas permite bordes inclinados de grosor parejo. */
+.vineta {
+  --recorte: none;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--borde);
+  background: var(--tinta);
+  clip-path: var(--recorte);
+}
+.vineta > .dentro {
+  position: relative;
+  height: 100%;
+  background: var(--papel);
+  clip-path: var(--recorte);
+}
+
+.logo { fill: var(--tinta); width: 110px; align-self: flex-end; display: block; }
+.logo .nieve { fill: var(--papel); }
+.logo .sol { fill: var(--bermellon); }
+.marca { font: 34px/1.4 var(--titulos); }
+/* La i va sin punto: el punto rojo de la marca se dibuja aparte. */
+.marca .i { position: relative; }
+.marca .i::before {
+  content: "";
+  position: absolute;
+  top: 0.12em;
+  left: 50%;
+  width: 0.27em;
+  height: 0.27em;
+  border-radius: 50%;
+  background: var(--bermellon);
+  transform: translateX(-50%);
+}
+
+.narrador {
+  align-self: center;
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 18px;
+  border: 3px solid var(--tinta);
+  background: var(--papel);
+  font-weight: 700;
+}
+@keyframes puntos { 0% { content: "."; } 33% { content: ".."; } 66% { content: "…"; } }
+
+/* Globos: la forma dice qué tipo de mensaje es (docs/design/globos.md). globos.js dibuja el
+   contorno según el tamaño del texto; el padding deja lugar para las curvas, puntas y colas.
+     .usuario, .agente  óvalo con colita      mensajes normales
+     .pensamiento       nube con burbujas     estado de carga
+     .grito             dentado               avisos de etiqueta y de excursión
+     .anuncio           estrella de puntas    itinerario armado o cambiado
+     .narrador          recuadro rectangular  clima, créditos e info del sistema (sin SVG)
+     .susurro           óvalo punteado        aclaraciones secundarias
+     .error             óvalo negro           errores de la API o del proveedor */
+.globo { position: relative; max-width: 100%; overflow-wrap: anywhere; }
+.globo > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.globo > svg path { fill: var(--papel); stroke: var(--tinta); stroke-width: 3; stroke-linejoin: miter; }
+.globo > .texto { position: relative; }
+
+.usuario { align-self: flex-end; min-width: 130px; max-width: 85%; padding: 18px 34px 38px; text-align: center; }
+
+.agente { align-self: flex-start; min-width: 180px; padding: 34px 38px 52px; }
+.agente .texto > :first-child { margin-top: 0; }
+.agente .texto > :last-child { margin-bottom: 0; }
+.agente h3 { margin: 14px 0 6px; font-size: 18px; font-weight: 800; }
+.agente p, .agente ul, .agente ol { margin: 8px 0; }
+.agente ul, .agente ol { padding-left: 24px; }
+.agente hr { border: 0; border-top: 2px solid var(--tinta); }
+
+.pensamiento { align-self: flex-start; padding: 32px 48px 58px; font-weight: 700; }
+/* Ancho fijo, para que la nube no cambie de tamaño con la animación. */
+.pensamiento .texto::after { content: "…"; display: inline-block; width: 1em; animation: puntos 1.2s steps(1) infinite; }
+
+.grito { padding: 34px 40px; font-weight: 800; text-align: center; }
+
+.anuncio { align-self: center; padding: 46px 76px; font-size: 20px; font-weight: 800; text-align: center; text-wrap: balance; }
+
+.susurro { align-self: center; padding: 14px 36px; font-size: 14px; text-align: center; }
+.susurro > svg path { stroke-width: 2; stroke-dasharray: 5 5; }
+
+.error { align-self: flex-start; padding: 24px 40px 44px; color: #fff; font-weight: 700; }
+.error > svg path { fill: var(--tinta); }
+
+.creditos {
+  align-self: stretch;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Botón principal */
+.principal {
+  padding: 14px 36px;
+  border: 3px solid var(--tinta);
+  border-radius: 999px;
+  background: var(--bermellon-boton);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 800;
+}
+.principal:hover { transform: translateY(-2px); }
+
+/* Mapa */
+.maplibregl-map { font-family: var(--interfaz); }
+.maplibregl-map .maplibregl-canvas { filter: grayscale(1); }
+.trama-mapa {
+  position: absolute;
+  inset: 0;
+  background: var(--puntos) 0 0 / 5px 5px;
+  opacity: 0.45;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.pestanas {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  border: 3px solid var(--tinta);
+  border-radius: 999px;
+  background: var(--papel);
+}
+.pestanas button {
+  flex: none;
+  padding: 4px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 19px;
+  font-weight: 800;
+}
+.pestanas button[aria-pressed="true"] { background: var(--bermellon); color: #fff; }
+.pestanas button:focus-visible { outline-offset: -5px; }
+
+.pin { width: 34px; height: 44px; }
+.pin svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pin path { fill: var(--tinta); stroke: var(--papel); stroke-width: 2; }
+.pin span { position: absolute; inset: 5px 0 auto; color: var(--papel); font-weight: 800; line-height: 24px; text-align: center; }
+.pin.imperdible { z-index: 1; width: 46px; height: 60px; }
+.pin.imperdible path { fill: var(--bermellon); stroke: var(--tinta); }
+.pin.imperdible .estrella { fill: #fff; stroke: none; }
+.pin.imperdible span {
+  inset: 8px auto auto 42px;
+  width: 28px;
+  border: 2px solid var(--tinta);
+  border-radius: 50%;
+  background: var(--papel);
+  color: var(--tinta);
+}
+
+@media (max-width: 860px) {
+  .agente { padding: 32px 26px 50px; }
+  .anuncio { padding: 42px 56px; font-size: 17px; }
+  .grito { padding: 24px 22px; font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pensamiento .texto::after { animation: none; }
+}

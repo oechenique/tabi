@@ -1,0 +1,4 @@
+# Lista de lo que sí se sube: así data/, private/ y .env no salen nunca, tampoco con la CLI.
+/*
+!web
+!vercel.json
