@@ -1,0 +1,20 @@
+/* Lee docs/video/guiones.md: [{ pieza, vertical, escenas: [{ id, texto }] }]. */
+
+import { readFileSync } from "node:fs";
+
+export const MEDIA = "media";
+/** Aire después de cada párrafo, en segundos. Es parte de la escena. */
+export const PAUSA = 0.45;
+export const CUADROS = 30;
+
+export function piezas() {
+  const salida = [];
+  for (const linea of readFileSync("docs/video/guiones.md", "utf8").split(/\r?\n/)) {
+    const pieza = linea.match(/^## (\S+) \((16:9|9:16)\)/);
+    const escena = linea.match(/^### (\S+)/);
+    if (pieza) salida.push({ pieza: pieza[1], vertical: pieza[2] === "9:16", escenas: [] });
+    else if (escena) salida.at(-1).escenas.push({ id: escena[1] });
+    else if (linea.startsWith("> ")) salida.at(-1).escenas.at(-1).texto = linea.slice(2).trim();
+  }
+  return salida;
+}
