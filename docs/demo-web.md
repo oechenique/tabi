@@ -39,10 +39,6 @@ Teclado: `→` avanza y `←` vuelve. Con `prefers-reduced-motion` no hay animac
 
 `vercel.json` sirve `web/` sin build y manda `/` a `/demo/`. `.vercelignore` es una lista de lo que sí se sube, para que `data/`, `private/` y `.env` no salgan tampoco si se publica con la CLI desde esta carpeta.
 
-Antes de compartir el link hay que reemplazar:
-
-1. `TU-DOMINIO.vercel.app` en `web/demo/index.html`. LinkedIn pide la dirección completa de la imagen.
-2. `TU-USUARIO` de LinkedIn, en el mismo archivo.
-3. El link a la demo en el README.
+Está publicada en <https://tabi-agent.vercel.app/demo/>. Si cambia el dominio, hay que actualizarlo en `web/demo/index.html` (LinkedIn pide la dirección completa de la imagen) y en el README.
 
 `og.jpg` es la única imagen que no es WebP, porque no todas las redes lo aceptan en la vista previa. Sale de `scripts/og.html`.

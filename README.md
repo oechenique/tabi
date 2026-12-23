@@ -11,7 +11,7 @@ Behind the chat there is a local lakehouse (DuckDB + dbt), an MCP server and API
 |---|---|
 | <img src="docs/design/capturas/escritorio.webp" alt="Tabi on desktop: hero, chat and map with numbered stops on one screen" width="620"> | <img src="docs/design/capturas/mobile.webp" alt="Tabi on mobile" width="190"> |
 
-**Live demo:** _link coming soon_ <!-- DEMO: al publicar, reemplazar por [nombre](https://TU-DOMINIO.vercel.app/demo/) -->. A recorded demo that reads like a manga: real conversations, with the tools, tokens and latency of every turn. It needs no backend.
+**Live demo:** [tabi-agent.vercel.app/demo](https://tabi-agent.vercel.app/demo/). A recorded demo that reads like a manga: real conversations, with the tools, tokens and latency of every turn. It needs no backend.
 
 The interface and the agent speak Spanish. Portfolio project, non-commercial.
 
