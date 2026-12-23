@@ -135,6 +135,7 @@ For a chat in the terminal, use `cargo run -p agent`. For the sample evals, `car
 | `MINUTOS_TRANQUI` / `_NORMAL` / `_INTENSO` | Walking minutes per day for each pace | 60 / 120 / 180 |
 | `AGRUPAR_METROS` | Places closer than this form one stop | 150 |
 | `EXCURSION_KM` | Distance from which a day is an excursion | 30 |
+| `HISTORICO_PERIODO` | Full years of historical weather, `YYYY-YYYY`. Fixed on purpose: a new year downloads nothing until you change it | `2016-2025` |
 | `DUCKDB_PATH` | dbt database | `data/tabi.duckdb` |
 | `TABI_APP_DUCKDB_PATH` | Itineraries database | `data/tabi_app.duckdb` |
 | `TABI_PRIVATE_DIR` | Folder with the private prompt and evals | `private` |

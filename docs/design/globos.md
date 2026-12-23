@@ -1,6 +1,6 @@
 # Globos
 
-La forma del globo dice qué tipo de mensaje es, como en el manga. Reemplaza a la sección "Globos" de `hoja-de-estilo.png`, donde el agente todavía usa el dentado.
+La forma del globo dice qué tipo de mensaje es, como en el manga. `hoja-de-estilo.png` queda como referencia original del diseño y no se actualiza: ahí el agente todavía usa el globo dentado. Para los globos vale este documento.
 
 | Globo | Clase | Cuándo se usa | De dónde sale |
 |---|---|---|---|
