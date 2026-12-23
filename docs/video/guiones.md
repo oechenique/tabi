@@ -41,7 +41,7 @@ Capítulo 1.4.
 > Y si le pregunto algo que no tiene que ver con el viaje, lo dice con buena onda y vuelve a lo suyo.
 
 ### 09-ingenieria
-El diagrama de arquitectura del README y después el panel "Detrás de escena", con los créditos.
+El diagrama de capas animado (`tools/video/capas.html`, en 16:9) y después el panel "Detrás de escena", con los créditos.
 > Detrás hay ingeniería de datos de punta a punta. Los datos entran por una capa de aterrizaje, pasan por bronce, plata y oro con dbt sobre DuckDB, y arriba una capa agéntica los sirve por MCP, escrita en Rust. Los créditos de cada lugar los arma el código, no el modelo, para que cada autor quede bien citado.
 
 ### 10-evals

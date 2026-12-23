@@ -409,56 +409,20 @@ def fuera_de_tema(navegador):
     pagina.grabar(e, [(0, lambda: pagina.ir("fuera-de-tema"))], camara=[(0, 0.5, 0.5, 1), (2.5, 0.5, 0.5, 1), (e.dura, 0.44, 0.45, 1.12)], ritmo=1.15)
 
 
-def diagrama(navegador):
-    """El diagrama Mermaid del README, dibujado con la misma librería que usa GitHub."""
-    codigo = re.search(r"```mermaid\n(.*?)```", Path("README.md").read_text(encoding="utf-8"), re.S)[1]
-    p = navegador.new_page(viewport={"width": 1280, "height": 1400}, device_scale_factor=3)
-    p.set_content("<body style='margin:0;background:#fff'><div id='d' style='display:inline-block;padding:30px'></div></body>")
-    p.evaluate(
-        """async (codigo) => {
-          const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs");
-          mermaid.initialize({ startOnLoad: false, theme: "neutral" });
-          const { svg } = await mermaid.render("arquitectura", codigo);
-          const d = document.getElementById("d"); d.innerHTML = svg;
-          const s = d.querySelector("svg"); s.style.maxWidth = "none"; s.style.height = "1340px"; s.style.width = "auto";
-        }""",
-        codigo,
-    )
-    p.wait_for_timeout(500)
-    caja = p.locator("#d").bounding_box()
-    imagen = Image.open(io.BytesIO(p.locator("#d").screenshot())).convert("RGB")
-    nodos = {}
-    for nodo in p.locator("#d .node").all():
-        c = nodo.bounding_box()
-        nodos[nodo.text_content().strip()] = (
-            (c["x"] + c["width"] / 2 - caja["x"]) / caja["width"],
-            (c["y"] + c["height"] / 2 - caja["y"]) / caja["height"],
-        )
-    p.close()
-    # Lleva el diagrama a un lienzo 16:9, para poder mostrarlo entero.
-    alto = imagen.height
-    ancho = max(imagen.width, round(alto * 16 / 9))
-    lienzo = Image.new("RGB", (ancho, round(ancho * 9 / 16)), "white")
-    dx, dy = (ancho - imagen.width) // 2, (lienzo.height - alto) // 2
-    lienzo.paste(imagen, (dx, dy))
-    puntos = {k: ((dx + x * imagen.width) / ancho, (dy + y * alto) / lienzo.height) for k, (x, y) in nodos.items()}
-    return lienzo, puntos
-
-
 def ingenieria(navegador):
     e = Escena("principal", "09-ingenieria")
-    lienzo, nodos = diagrama(navegador)
     creditos = e.al_decir("Los créditos")
     corte = round((creditos - 0.25) * CUADROS)
+    m = {
+        "ancho": True, "entran": e.al_decir("Los datos entran"), "landing": e.al_decir("aterrizaje"), "bronce": e.al_decir("bronce"), "plata": e.al_decir("plata"),
+        "oro": e.al_decir("oro"), "agentica": e.al_decir("capa agéntica"), "sirve": e.al_decir("los sirve"),
+        "mcp": e.al_decir("MCP"), "fin": corte / CUADROS,
+    }
+    capas = abrir_diagrama(navegador, 960, 540)
     salida = Salida(e, (1920, 1080))
-    zoom = 2.6
-    camara = [(0, 0.5, 0.5, 1), (e.al_decir("Los datos entran") - 0.6, 0.5, 0.5, 1.05)]
-    for frase, nodo in (("una capa de aterrizaje", "Landing"), ("plata", "Silver"), ("una capa agéntica", "Agentic layer")):
-        t = e.al_decir(frase)
-        x, y = next(v for k, v in nodos.items() if k.startswith(nodo))
-        camara += [(t, x, y, zoom), (t + 0.9, x, y, zoom)]
     for n in range(corte):
-        salida.cuadro(lienzo, camara_en(camara, n / CUADROS))
+        salida.cuadro(cuadro_del_diagrama(capas, n / CUADROS, m), PLANO[0][1:])
+    capas.close()
 
     pagina = Pagina(navegador)
     pagina.calentar("your-name", 1)
@@ -639,9 +603,9 @@ def momentos():
     return inicio, m
 
 
-def abrir_diagrama(navegador):
+def abrir_diagrama(navegador, ancho=540, alto=960):
     """capas.html con las tipografías de la demo, servido desde el repo sin levantar un servidor."""
-    p = navegador.new_page(viewport={"width": 540, "height": 960}, device_scale_factor=2)
+    p = navegador.new_page(viewport={"width": ancho, "height": alto}, device_scale_factor=2)
     p.on("pageerror", lambda error: print("ERROR en el diagrama:", error, flush=True))
     p.route("http://tabi.local/**", lambda ruta: ruta.fulfill(path=ruta.request.url.removeprefix("http://tabi.local/")))
     p.goto("http://tabi.local/tools/video/capas.html")

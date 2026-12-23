@@ -1,7 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Diagrama de capas de Tabi</title>
-<!-- Diagrama animado del reel "El Medallion quedó chico". Cada cuadro depende solo del tiempo:
+<!-- Diagrama animado del reel "El Medallion quedó chico" (9:16) y, con m.ancho, de la escena de
+     ingeniería del video principal (16:9). Cada cuadro depende solo del tiempo:
      dibujar(t, m) pinta el segundo t de la narración y m trae el segundo en que la voz dice cada
      cosa. Lo graba tools/video/grabar.py. Para verlo solo, con un servidor en la raíz del repo:
      tools/video/capas.html?ver -->
@@ -9,12 +10,14 @@
   @font-face { font-family: Titulos; src: url(/web/assets/fuentes/dela-gothic-titulos.woff2); }
   @font-face { font-family: Interfaz; font-weight: 800; src: url(/web/assets/fuentes/mplus-rounded-800.woff2); }
   body { margin: 0; background: #fff; }
-  svg { display: block; width: 540px; height: 960px; }
+  svg { display: block; width: 100vw; height: 100vh; }
 </style>
 <svg id="lienzo" viewBox="0 0 1080 1920"></svg>
 <script>
 const TINTA = "#1a1a1a", PAPEL = "#f7f3ea", TRAMA = "#8c8c8c", BERMELLON = "#e4402a";
-const X = 150, ANCHO = 780, ALTO = 142, FONDO = 46, PASO = 208, BASE = 1430;
+// X y ANCHO son los de las losas; LARGO y TALLE, los del cuadro.
+let X = 150, ANCHO = 780, LARGO = 1080, TALLE = 1920;
+const ALTO = 142, FONDO = 46, PASO = 208, BASE = 1430;
 
 const limitar = (p) => Math.min(1, Math.max(0, p));
 const suave = (p) => (p = limitar(p)) * p * (3 - 2 * p);
@@ -31,7 +34,7 @@ const CAPAS = [
 ];
 const alturaDe = (i) => BASE - PASO * i;
 
-const DEFS = `<defs>
+const defs = () => `<defs>
   <pattern id="puntos" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="4" fill="${TRAMA}"/></pattern>
   <pattern id="fondo" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="2.1" fill="${TRAMA}"/></pattern>
   <pattern id="noche" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="26" height="26" fill="${TINTA}"/><circle cx="13" cy="13" r="3" fill="${PAPEL}"/></pattern>
@@ -39,8 +42,8 @@ const DEFS = `<defs>
   <pattern id="cuadros" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H22M0 0V22" stroke="${TINTA}" stroke-width="3"/></pattern>
   <pattern id="acento" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="${BERMELLON}"/><circle cx="8" cy="8" r="2.6" fill="${TINTA}" opacity=".45"/></pattern>
   <linearGradient id="baja" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
-  <mask id="abajo"><rect width="1080" height="1920" fill="url(#baja)"/></mask>
-  <clipPath id="marco"><rect x="30" y="30" width="1020" height="1860"/></clipPath>
+  <mask id="abajo"><rect width="${LARGO}" height="${TALLE}" fill="url(#baja)"/></mask>
+  <clipPath id="marco"><rect x="30" y="30" width="${LARGO - 60}" height="${TALLE - 60}"/></clipPath>
 </defs>`;
 
 /** Rayos de velocidad alrededor de un punto. Siempre los mismos: el azar sale del índice. */
@@ -84,7 +87,7 @@ function losa(i, t, golpe, { acento = false, chip = null, marca = null } = {}) {
       <rect x="${X}" y="0" width="${ANCHO}" height="${ALTO}" fill="${PAPEL}"/>
       <rect x="${X}" y="0" width="${ANCHO}" height="${ALTO}" fill="${relleno === "rayos" ? PAPEL : `url(#${relleno})`}"/>
     </g>
-    ${relleno === "rayos" ? `<svg x="${X + 5}" y="5" width="${ANCHO - 10}" height="${ALTO - 10}" viewBox="0 0 ${ANCHO - 10} ${ALTO - 10}">${rayos((ANCHO - 10) / 2, (ALTO - 10) / 2, 150, 620, 90, 9)}</svg>` : ""}
+    ${relleno === "rayos" ? `<svg x="${X + 5}" y="5" width="${ANCHO - 10}" height="${ALTO - 10}" viewBox="0 0 ${ANCHO - 10} ${ALTO - 10}">${rayos((ANCHO - 10) / 2, (ALTO - 10) / 2, 150, ANCHO - 160, 90, 9)}</svg>` : ""}
     <path d="M${X + 38} 22H${X + 38 + ancho}L${X + 24 + ancho} ${ALTO - 22}H${X + 24}Z" fill="${PAPEL}" stroke="${TINTA}" stroke-width="7"/>
     <text x="${X + 31 + ancho / 2}" y="${cy + 23}" text-anchor="middle" font-family="Titulos" font-size="${letra}" fill="${TINTA}" textLength="${ancho - 62}" lengthAdjust="spacingAndGlyphs">${nombre}</text>
     ${marca != null && t > marca ? icono(id, X + ANCHO - 92, cy, golpear(t, marca)) : ""}
@@ -155,6 +158,7 @@ const notebook = (p) => (p <= 0 ? "" : `<g opacity="${p}" stroke="${TINTA}" stro
   <path d="M400 1925H680L700 1970H380Z" fill="${PAPEL}" stroke-width="8"/></g>`);
 
 function dibujar(t, m) {
+  if (m.ancho) [X, ANCHO, LARGO, TALLE] = [-110, 1300, 1920, 1080];
   let detras = "", capas = "", encima = "";
   let camara = [540, 960, 1];
   let sacudida = 0;
@@ -165,7 +169,38 @@ function dibujar(t, m) {
     if (sonido) encima += golpeSeco(i, t, golpe);
   };
 
-  if (t < m.inicio2) {
+  if (m.ancho) {
+    // Video principal: cada capa cae una sola vez, cuando la voz la nombra.
+    const desde = [m.landing, m.bronce, m.plata, m.oro, m.agentica];
+    desde.forEach((golpe, i) => {
+      const asoma = suave(tramo(t, 0.15 + i * 0.22, 0.35));
+      if (t < golpe && asoma > 0) capas += `<g opacity="${asoma}">${hueco(i, t, 1.2)}</g>`;
+    });
+    caer(0, m.landing, { acento: t < m.bronce, marca: m.landing + 0.4 });
+    for (let n = 0; m.entran + n * 0.16 < m.bronce - 0.9; n++) {
+      const p = tramo(t, m.entran + n * 0.16, 0.9);
+      if (p > 0 && p < 1) encima += crudo(120 + ((n * 353) % 840), mezclar(alturaDe(4) - 200, alturaDe(0) - 30, p * p), (n % 2 ? 1 : -1) * (24 - p * 16), 1 - Math.max(0, p - 0.85) * 5);
+    }
+    caer(1, m.bronce, { marca: m.bronce + 0.3 });
+    caer(2, m.plata, { marca: m.plata + 0.3 });
+    caer(3, m.oro, { marca: m.oro + 0.3 });
+    caer(4, m.agentica, { acento: true, chip: m.mcp });
+    // La capa agéntica sirve lo que sube desde Gold.
+    for (let n = 0; n < 14; n++) {
+      const p = tramo(t, m.sirve + n * 0.24, 1);
+      if (p <= 0 || p >= 1) continue;
+      encima += `<path transform="translate(${540 + ((n % 4) - 1.5) * 260} ${mezclar(alturaDe(3) - 10, alturaDe(4) - 190, suave(p))})" opacity="${Math.min(1, Math.sin(p * Math.PI) * 3)}"
+        d="M0-34L34 0L0 34L-34 0Z" fill="${PAPEL}" stroke="${TINTA}" stroke-width="8" stroke-linejoin="round"/>`;
+    }
+    const claves = [[0, 540, 1060, 0.78], [m.landing - 0.4, 540, 1080, 0.88], [m.bronce, 540, 1085, 0.92], [m.agentica - 0.3, 540, 960, 0.8], [m.agentica + 0.7, 540, 960, 0.8], [m.mcp, 540, 1050, 0.86], [m.fin, 540, 1050, 0.88]];
+    camara = claves.at(-1).slice(1);
+    for (let i = 1; i < claves.length; i++) {
+      if (t >= claves[i][0]) continue;
+      const p = suave((t - claves[i - 1][0]) / (claves[i][0] - claves[i - 1][0]));
+      camara = [1, 2, 3].map((k) => mezclar(claves[i - 1][k], claves[i][k], p));
+      break;
+    }
+  } else if (t < m.inicio2) {
     // El Medallion de siempre y las dos capas que faltaban.
     [m.bronce1, m.plata1, m.oro1].forEach((golpe, n) => (capas += t < golpe ? hueco(n + 1, t, 1.4) : ""));
     caer(1, m.bronce1, {}, false);
@@ -268,11 +303,13 @@ function dibujar(t, m) {
   }
 
   const [cx, cy, zoom] = camara;
-  document.getElementById("lienzo").innerHTML = `${DEFS}
-    <rect width="1080" height="1920" fill="#fff"/><rect x="18" y="18" width="1044" height="1884" fill="${TINTA}"/>
-    <g clip-path="url(#marco)"><rect x="30" y="30" width="1020" height="1860" fill="${PAPEL}"/>
-      <rect width="1080" height="1920" fill="url(#fondo)" mask="url(#abajo)" opacity=".8"/>
-      <g transform="translate(540 ${960 + sacudida}) scale(${zoom}) translate(${-cx} ${-cy})">${detras}${capas}${encima}</g></g>`;
+  const lienzo = document.getElementById("lienzo");
+  lienzo.setAttribute("viewBox", `0 0 ${LARGO} ${TALLE}`);
+  lienzo.innerHTML = `${defs()}
+    <rect width="${LARGO}" height="${TALLE}" fill="#fff"/><rect x="18" y="18" width="${LARGO - 36}" height="${TALLE - 36}" fill="${TINTA}"/>
+    <g clip-path="url(#marco)"><rect x="30" y="30" width="${LARGO - 60}" height="${TALLE - 60}" fill="${PAPEL}"/>
+      <rect width="${LARGO}" height="${TALLE}" fill="url(#fondo)" mask="url(#abajo)" opacity=".8"/>
+      <g transform="translate(${LARGO / 2} ${TALLE / 2 + sacudida}) scale(${zoom}) translate(${-cx} ${-cy})">${detras}${capas}${encima}</g></g>`;
 }
 
 if (location.search === "?ver") {
